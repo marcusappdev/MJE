@@ -213,6 +213,7 @@ const ROUTES = {
   purchases: { label:"Purchasing",        roles:OFFICE, lists:["po","poline","supp","numbers"], load:["po","supp","prod","jobs","settings","customers","sites"], step:"" },
   schedule:  { label:"Scheduler",         roles:OFFICE, lists:["jobs","assign","staff"], load:["jobs","assign","time","comp","customers","sites","settings","trn","tt"], step:"Scheduler — one row per technician, day and week views, drag and drop, clash warnings" },
   invoices:  { label:"Invoicing",         roles:OFFICE, lists:["inv","iline","pay","sync","numbers"], step:"Invoicing — invoices from completed jobs, deposits, progress, credit notes, payments, Send to MYOB" },
+  staff:     { label:"Staff",             roles:["Admin"], lists:["staff"], load:["settings"], step:"" },
   settings:  { label:"Settings",          roles:OFFICE, lists:["settings","rates","numbers","chk"], load:["settings","rates"], step:"" },
   timesheet: { label:"Day timesheet",     roles:OFFICE, nav:false, lists:["time"], load:["time","jobs","rates","settings","assign"], step:"" },
   suppliers: { label:"Suppliers",         roles:OFFICE, nav:false, lists:["supp"], load:["supp","settings"], step:"" },
@@ -244,7 +245,7 @@ const technicians = () => S.staff.filter(s => s.StaffStatus !== "Left" && (s.Hub
 
 /* ---------------- branches ----------------
    Port Moresby (head office, the first in Settings → Branches) and Lae. Staff see their own branch.
-   Admins, staff marked "All branches" (Settings → Staff & roles) and anyone not in the staff list get a picker.
+   Admins, staff marked "All branches" (Staff screen) and anyone not in the staff list get a picker.
    This keeps each office's screens tidy; it is not a security barrier (the lists are shared on the site).
    Split by branch: jobs, quotes, bookings, purchase orders, the dashboard and Job Centre. Shared: customers, sites, suppliers, staff, rates.
    A job or quote with no branch counts as the head office. Technicians' My Jobs is never filtered. */
@@ -410,7 +411,7 @@ function renderHeader(){
   const bl = branches(), office = OFFICE.includes(r);
   $("#who").innerHTML = (office && bl.length > 1 ? (allBranchesOK()
       ? `<select class="brsel" id="brSel" aria-label="Branch"><option value="">All branches</option>${bl.map((b, i) => `<option value="${esc(b)}" ${b === S.branch ? "selected" : ""}>${esc(b)}${i === 0 ? " (head office)" : ""}</option>`).join("")}</select>`
-      : `<span class="brpill" title="You see ${esc(S.branch)}'s jobs and quotes. An admin can give you all branches in Settings → Staff & roles.">${esc(S.branch)}</span>`) : "")
+      : `<span class="brpill" title="You see ${esc(S.branch)}'s jobs and quotes. An admin can give you all branches on the Staff screen.">${esc(S.branch)}</span>`) : "")
     + `<span class="sync" id="sync"></span><span class="nm">${esc(account?.name || account?.username || "")}</span>`
     + (S.role ? `<span class="rolepill" title="Service Hub role${S.roleSource === "setup" ? " (first-run set-up)" : ""}">${esc(S.viewAs ? "Tech view" : S.role)}</span>` : "")
     + (DEMO ? "" : `<button id="so">Sign out</button>`);
@@ -441,7 +442,7 @@ function render(){
   renderHeader();
   $("#main").className = effRole() === "Technician" ? "tech" : "";
   let banner = DEMO ? `<div class="banner">Demo mode — nothing is read from or saved to SharePoint. Add <code>?role=Office</code> or <code>?role=Technician</code> to the address to try other roles.</div>` : "";
-  if (S.roleSource === "setup" && !S.viewAs) banner += `<div class="banner">First-run set-up: nobody has an Office or Admin role yet, so you have the Admin view. Go to <a href="#/settings/roles"><b>Settings → Staff &amp; roles</b></a>, set your own role to <b>Admin</b>, then set everyone else's.</div>`;
+  if (S.roleSource === "setup" && !S.viewAs) banner += `<div class="banner">First-run set-up: nobody has an Office or Admin role yet, so you have the Admin view. Go to <a href="#/staff"><b>Staff</b></a>, set your own role to <b>Admin</b>, then set everyone else's.</div>`;
   if (S.viewAs) banner += `<div class="banner viewas"><span>Showing the technician view for <b>${esc(S.viewAs)}</b>. SharePoint still saves as you.</span><span class="grow"></span><button class="btn" id="backOffice">← Back to office view</button></div>`;
   const keys = ROUTES[S.route]?.load;
   if (keys && keys.some(k => !D[k])){
@@ -457,7 +458,7 @@ function render(){
   if (needsJob(jn)){ const route = S.route, param = S.param; needJob(jn).then(() => { if (S.route === route && S.param === param) render(); }); }
   if (windowed() && ["dash","jobs","schedule","customers","site"].includes(S.route) && !jn)
     banner += `<div class="banner hist"><span>Showing time, materials, notes, bookings and invoices from the last ${loadDays()} days (since ${fmtDate(Object.values(S.win)[0])}) — plus bookings ahead. Opening a job shows its whole history.</span><span class="grow"></span><button class="btn" id="loadAll">Load all history</button></div>`;
-  const view = { dash:viewDash, customers:viewCustomers, site:viewSite, quotes:viewQuotes, jobs:viewJobs, schedule:viewSchedule, invoices:viewTodo, settings:viewSettings, suppliers:viewSuppliers, products:viewProducts, purchases:viewPurchases, timesheet:viewTimesheet, my:viewMy }[S.route] || viewNoAccess;
+  const view = { dash:viewDash, customers:viewCustomers, site:viewSite, quotes:viewQuotes, jobs:viewJobs, schedule:viewSchedule, invoices:viewTodo, staff:viewStaff, settings:viewSettings, suppliers:viewSuppliers, products:viewProducts, purchases:viewPurchases, timesheet:viewTimesheet, my:viewMy }[S.route] || viewNoAccess;
   $("#main").innerHTML = banner + inBranch(view);
   if ($("#backOffice")) $("#backOffice").onclick = () => { S.viewAs = ""; go("dash"); };
   if ($("#loadAll")) $("#loadAll").onclick = loadAllHistory;
@@ -518,7 +519,7 @@ function viewDash(){
   </div>
   ${noRate ? `<div class="banner">${Math.round(noRate * 10) / 10} billable hour${noRate === 1 ? "" : "s"} on completed jobs ha${noRate === 1 ? "s" : "ve"} no matching labour rate, so ${noRate === 1 ? "it isn't" : "they aren't"} in the "Ready to invoice" value. Check the labour rate codes in Settings.</div>` : ""}
   ${empty ? `<div class="card" style="margin-bottom:14px"><h3>Getting started</h3><ol style="margin:0;padding-left:20px;line-height:1.8">
-      <li>In <a href="#/settings/roles"><b>Settings → Staff &amp; roles</b></a>, set each person's M365 email and Service Hub role, and put office staff in the <b>${esc(BRAND.OFFICE_GROUP)}</b> group.</li>
+      <li>On the <a href="#/staff"><b>Staff</b></a> screen (admins), set each person's M365 email and Service Hub role, and put office staff in the <b>${esc(BRAND.OFFICE_GROUP)}</b> group.</li>
       <li>Add labour rates, markup and company details in <b>Settings</b>.</li>
       <li>Add customers and their sites in <b>Customers &amp; Sites</b>.</li>
       <li>Raise a <b>quote</b>, or create a <b>job</b> straight away, then book it in the <b>Scheduler</b>.</li></ol>
@@ -1043,12 +1044,11 @@ function viewSettings(){
     <div class="card"><h3>Staff roles</h3><dl class="kv">
       <dt>Active staff</dt><dd>${staff.length}</dd><dt>With M365 email</dt><dd>${withEmail} of ${staff.length} <span class="count">· leave it blank for staff with no Microsoft 365 account — the office enters their work</span></dd>
       <dt>With a Service Hub role</dt><dd>${withRole}</dd><dt>Technicians</dt><dd>${techs.length}</dd></dl>
-      <p class="count" style="margin-top:12px">Set these in <b>Staff &amp; roles</b> below. The role only picks which screens open — SharePoint groups (Owners, ${esc(BRAND.OFFICE_GROUP)}, Visitors) still decide what each person can change.</p></div>
+      <p class="count" style="margin-top:12px">${S.role === "Admin" ? `Set these on the <a href="#/staff"><b>Staff</b></a> screen.` : `An admin sets these on the Staff screen.`} The role only picks which screens open — SharePoint groups (Owners, ${esc(BRAND.OFFICE_GROUP)}, Visitors) still decide what each person can change.</p></div>
   </div>
   ${companySettings()}
   ${numberingSettings()}
   ${ratesTable()}
-  ${rolesEditor()}
   <div class="bar" style="margin-top:22px"><h2>SharePoint set-up</h2><span class="grow"></span><span class="count">${ready} of ${service.length} Service Hub lists ready</span></div>
   ${ready < service.length ? `<div class="banner">Run the setup kit (steps 10–16) on ${esc(CONFIG.SP_HOST + CONFIG.SITE_PATH)} to create the missing lists, then refresh.</div>` : ""}
   <div class="grid two">
@@ -1058,17 +1058,20 @@ function viewSettings(){
   <div class="todo" style="margin-top:20px">Rounding, checklist templates and job type → course mapping are edited in ${esc(CONFIG.LISTS.settings)} for now.</div>`;
 }
 
-/* ---------------- Settings → Staff & roles (edits MJE_Staff: Email, HubRole) ---------------- */
+/* ---------------- Staff (top menu, admins only) — MJE_Staff, shared with the Safety Hub's Staff screen ---------------- */
+function viewStaff(){
+  return `${notSetUp(["staff"])}${rolesEditor()}`;
+}
 const HUB_ROLES = [["", "Not set"], ["Technician","Technician"], ["Office","Office"], ["Admin","Admin"], ["None","None (no access)"]];
 function rolesEditor(){
   const staff = [...S.staff].filter(s => s.StaffStatus !== "Left").sort((a, b) => (a.Department || "").localeCompare(b.Department || "") || a.Title.localeCompare(b.Title));
-  return `<div class="bar" id="roles" style="margin-top:22px"><h2>Staff &amp; roles</h2><span class="grow"></span><span class="count" id="rolesDirty"></span><button class="btn primary" id="saveRoles" disabled>Save changes</button></div>
+  return `<div class="bar" id="roles"><h2>Staff</h2><span class="grow"></span><span class="count" id="rolesDirty"></span><button class="btn" id="newStaff">+ New staff member</button><button class="btn primary" id="saveRoles" disabled>Save changes</button></div>
   <p class="count" style="margin:-6px 0 12px"><b>M365 email</b> is the address the person signs in with — leave it blank for staff without a Microsoft 365 account (the office enters their time and sign-offs).
-    <b>Technician</b> opens My Jobs on the phone; <b>Office</b> and <b>Admin</b> open the office screens (Admin will also edit Settings).
+    <b>Technician</b> opens My Jobs on the phone; <b>Office</b> and <b>Admin</b> open the office screens, and <b>Admin</b> also gets this Staff screen (in both Hubs).
     Office staff see their own <b>Branch</b>'s jobs and quotes; <b>All branches</b> = Yes (and every Admin) gets the branch picker instead. Only ${esc(BRAND.SHORT)} site owners can save changes here.
-    Staff are added in the Safety Hub (Training → Staff), which has the same fields.</p>
-  <div class="tablewrap"><table class="setup roles"><thead><tr><th>Name</th><th>Position</th><th>Department</th><th>M365 email (sign-in)</th><th>Service Hub role</th><th>Team</th><th>Branch</th><th title="Sees every branch and gets the branch picker (admins always do)">All branches</th></tr></thead><tbody>
-  ${staff.map(s => `<tr data-sid="${esc(s.id)}"${s === S.me ? ' class="me"' : ""}><td><b>${esc(s.Title)}</b>${s === S.me ? ` <span class="pill p-info">you</span>` : ""}</td><td>${esc(s.Position || "")}</td><td>${esc(s.Department || "")}</td>
+    Click a name to edit the full record (position, employee no., status…); people who have left are hidden.</p>
+  <div class="tablewrap"><table class="setup roles"><thead><tr><th>Name</th><th>Position</th><th>Department</th><th>M365 email (sign-in)</th><th>Hub role</th><th>Team</th><th>Branch</th><th title="Sees every branch and gets the branch picker (admins always do)">All branches</th></tr></thead><tbody>
+  ${staff.map(s => `<tr data-sid="${esc(s.id)}"${s === S.me ? ' class="me"' : ""}><td><a href="#" data-editstaff="${esc(s.id)}"><b>${esc(s.Title)}</b></a>${s === S.me ? ` <span class="pill p-info">you</span>` : ""}</td><td>${esc(s.Position || "")}</td><td>${esc(s.Department || "")}</td>
     <td><input type="email" data-k="Email" value="${esc(s.Email || "")}" placeholder="name@company" autocomplete="off"></td>
     <td><select data-k="HubRole">${HUB_ROLES.map(([v, l]) => `<option value="${v}" ${(s.HubRole || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
     ${["Teams","Branches"].map(k => { const key = k === "Teams" ? "Team" : "Branch", cur = s[key] || "", o = [...new Set([...pickList(k), ...(cur ? [cur] : [])])];
@@ -1079,7 +1082,8 @@ function rolesEditor(){
 let rolesWarned = false;
 function bindRoles(){
   const tbl = $("table.roles"); if (!tbl) return;
-  if (S.param === "roles") $("#roles").scrollIntoView({ block:"start" });
+  $("#newStaff").onclick = () => openForm("staff");
+  tbl.querySelectorAll("[data-editstaff]").forEach(a => a.onclick = e => { e.preventDefault(); const s = S.staff.find(x => String(x.id) === a.dataset.editstaff); if (s) openForm("staff", s); });
   const changed = () => [...tbl.querySelectorAll("tr[data-sid]")].map(tr => {
     const s = S.staff.find(x => String(x.id) === tr.dataset.sid), f = {};
     tr.querySelectorAll("[data-k]").forEach(el => { const v = el.value.trim(); if (v !== (s[el.dataset.k] || "")) f[el.dataset.k] = v; });
@@ -1189,7 +1193,14 @@ function assetChecks(site, valueStr){
     : `<span class="count">No equipment recorded at this site</span>`;
 }
 function jobChecklistDefault(type, division){ try { const m = JSON.parse(setting("JobTypeChecklists", "{}") || "{}"); return [...new Set([...(m[type] || []), ...(division ? m[division] || [] : [])])].join("; "); } catch { return ""; } }
+const STAFF_DEPTS = ["Administration","Service","Projects","Other"];
 const FORMS = {
+  staff: { list:"staff", name:"Staff member", kind:"Staff", code:"Title", manualCode:true, sections:[
+    ["Staff member", [["Title","Full name","text",{req:1,w:2,roEdit:1}], ["EmployeeNo","Employee no.","text"], ["Position","Position","text",{req:1}],
+      ["Department","Department","select",{opts:STAFF_DEPTS,req:1}], ["StaffStatus","Status","select",{opts:["Active","Left"]}], ["Branch","Branch","select",{opts:() => branches()}],
+      ["Team","Team","select",{opts:() => pickList("Teams")}], ["AllBranches","Sees all branches","select",{opts:["No","Yes"]}], ["Notes","Notes","textarea",{w:3}] ]],
+    ["Hub access", [["Email","M365 email (sign-in) — leave blank if no account","email",{w:2}], ["HubRole","Hub role (Admin also manages Staff)","select",{opts:["Technician","Office","Admin","None"]}],
+      ["Initials","Initials","text"], ["Mobile","Mobile","tel"] ]] ] },
   cust: { list:"customers", name:"Customer", kind:"Customers & Sites · Customer", code:"CustomerCode", codeStyle:"myob", sections:[
     ["Customer", [["Title","Customer name (billing entity)","text",{req:1,w:2}], ["CustomerCode","Customer code (TSM / MYOB)","text",{roEdit:1}], ["TradingName","Trading name","text"],
       ["CustomerType","Type","select",{opts:CUST_TYPES,req:1}], ["CustomerStatus","Status","select",{opts:["Active","On hold","Inactive"],req:1}] ]],
@@ -1275,6 +1286,7 @@ function formDefaults(kind){
   if (kind === "supp") return { SupplierStatus:"Active", Branch: brDefault() };
   if (kind === "prod") return { ProductStatus:"Active", Unit:"each" };
   if (kind === "cont") return { ContactStatus:"Active" };
+  if (kind === "staff") return { StaffStatus:"Active", Department:"Service", Branch: brDefault() };
   if (kind === "site") return { SiteStatus:"Active", Province:"National Capital District" };
   if (kind === "quote") return { Branch: brDefault(), QuoteType:"Quote", QuoteDate:TODAY, ValidUntil: addDays(TODAY, num(setting("QuoteValidityDays", 30))), JobType:"Service / Break-fix", Terms: setting("QuoteTerms", ""), ActionedBy: S.me?.Title || "" };
   if (kind === "rate") return { RateUnit:"Hour", RateStatus:"Active" };
@@ -1362,7 +1374,7 @@ async function readCounter(counter){
 const norm = v => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 async function submitForm(e){
   e.preventDefault();
-  const { kind, item } = EDIT, F = FORMS[kind], list = D[F.list];
+  const { kind, item } = EDIT, F = FORMS[kind], list = kind === "staff" ? S.staff : D[F.list];
   const missing = [...$("#dlgBody").querySelectorAll("[required]")].filter(el => !el.value.trim());
   if (missing.length){ missing[0].focus(); toast("Please fill in: " + missing.map(m => m.closest("label").innerText.replace(" *", "").trim()).join(", ")); return; }
   const f = readForm();
@@ -1378,6 +1390,12 @@ async function submitForm(e){
             : (f.SerialNo ? D.assets.find(a => a !== item && norm(a.SerialNo) === norm(f.SerialNo) && norm(a.Make) === norm(f.Make)) : null);
   if (kind === "rate"){ f.RateCode = f.RateCode.toUpperCase().replace(/\s+/g, "-");
     const same = D.rates.find(r => r !== item && norm(r.RateCode) === norm(f.RateCode)); if (same) return toast(`Rate code ${f.RateCode} is already used by "${same.Title}"`); }
+  if (kind === "staff"){
+    const same = S.staff.find(x => x !== item && norm(x.Title) === norm(f.Title)); if (same) return toast(`There's already a staff member called "${same.Title}" — Training records are matched on the name, so each person needs a different one`);
+    if (f.Email && !EMAIL_RE.test(f.Email)) return toast(`"${f.Email}" doesn't look like an email address`);
+    const mail = f.Email && S.staff.find(x => x !== item && norm(x.Email) === norm(f.Email)); if (mail) return toast(`${mail.Title} already uses ${f.Email} — each person needs their own sign-in email`);
+    if (item && item === S.me && !OFFICE.includes(f.HubRole) && EDIT.warned !== "self"){ EDIT.warned = "self"; return toast("You're removing your own office access — you'll lose these screens. Click Save again if you're sure."); }
+  }
   if (kind === "prod" && !item){ const same = (D.prod || []).find(r => norm(r.ProductCode) === norm(f.ProductCode)); if (same) return toast(`Item code ${f.ProductCode} is already used by "${same.Title}"`); }
   if (kind === "job"){
     if (f.DueDate && f.DueDate < f.DateReceived) return toast("The due date can't be before the date received");
@@ -1406,7 +1424,7 @@ async function submitForm(e){
     if (nums.has(k)) { const n = val === "" ? null : +val; if (n !== null || item) out[k] = n; }
     else if (val !== "" || item) out[k] = val === "" ? null : val;
   }
-  if (item) delete out[F.code];
+  if (item && kind !== "staff") delete out[F.code];
   $("#dlgSave").disabled = true;
   try {
     if (!item && F.codeStyle){ if (!out[F.code]) out[F.code] = suggestCode(f.Title, list.map(r => r[F.code])); }
@@ -1421,6 +1439,7 @@ async function submitForm(e){
     $("#dlg").close();
     toast(`Saved ${saved[F.code]}${F.code === "Title" ? "" : " · " + saved.Title}`);
     if (!item && kind === "cust") go("customers", saved.CustomerCode);
+    else if (kind === "staff"){ [S.role, S.roleSource] = resolveRole(); readHash(); render(); }
     else if (kind === "supp" || kind === "prod" || kind === "cont") render();
     else if (!item && kind === "quote"){ S.offer = { kind:"quote", no:saved.Title }; go("quotes", saved.Title); }
     else if (!item && kind === "job"){ S.offer = { kind:"job", no:saved.Title }; go("jobs", saved.Title); }
@@ -3261,7 +3280,7 @@ function viewSchedule(){
   const book = liveBookings().filter(a => a.AssignDate >= from && a.AssignDate <= to);
   const hrs = n => Math.round(book.filter(a => a.Technician === n).reduce((t, a) => t + hoursBetween(a.StartTime, a.EndTime), 0) * 10) / 10;
   const title = day ? dayLabel(f.date) + (f.date === TODAY ? " · today" : "") : `${dayLabel(from)} – ${dayLabel(to)}`;
-  const grid = !rows.length ? `<div class="empty">No technicians yet — set people's Service Hub role to Technician in Settings → Staff &amp; roles</div>`
+  const grid = !rows.length ? `<div class="empty">No technicians yet — set people's Service Hub role to Technician on the Staff screen (admins)</div>`
     : day ? dayGrid(rows, f.date, book, jobs, hrs) : weekGrid(rows, from, book, jobs, hrs);
   // jobs waiting to be booked
   const q = norm(f.q), cand = D.jobs.map(j => ({ ...j, _st: jobState(j, facts) }))

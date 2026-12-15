@@ -173,6 +173,7 @@ table.legt a{font-size:12px;color:var(--info)}
     <button data-v="training">Training</button>
     <button data-v="comp">Compliance</button>
     <button data-v="rpt">Reports</button>
+    <button data-v="staff" id="navStaff" hidden>Staff</button>
   </nav>
   <select class="brsel" id="brSel" aria-label="Branch" hidden></select><div class="who" id="who"></div>
 </header>
@@ -607,8 +608,8 @@ const DEPTS = ["Administration","Service","Projects","Other"];
 const STAFF_FORM = [["Staff member", [
   ["Title","Full name","text",{req:1}], ["EmployeeNo","Employee no.","text"], ["Position","Position","text",{req:1}],
   ["Department","Department","select",{opts:DEPTS,req:1}], ["StaffStatus","Status","select",{opts:["Active","Left"]}], ["Branch","Branch","select",{dyn:"branch"}], ["AllBranches","Sees all branches","select",{opts:["No","Yes"],brOnly:1}], ["Notes","Notes","textarea",{w:3}] ]],
-  ["Service Hub access", [
-  ["Email","M365 email (sign-in) — leave blank if no account","email",{w:2}], ["HubRole","Service Hub role","select",{opts:["Technician","Office","Admin","None"]}],
+  ["Hub access", [
+  ["Email","M365 email (sign-in) — leave blank if no account","email",{w:2}], ["HubRole","Hub role (Admin also manages Staff)","select",{opts:["Technician","Office","Admin","None"]}],
   ["Initials","Initials","text"], ["Mobile","Mobile","tel"] ]]];
 const COURSE_FORM = [["Course", [
   ["Title","Course name","text",{req:1}], ["Category","Category","text"], ["RefresherMonths","Refresher every (months)","number"], ["Notes","Notes","textarea",{w:3}] ]]];
@@ -673,13 +674,17 @@ const myStaff = () => { const me = String(account?.username || "").toLowerCase()
 function myBranch(){ return myStaff()?.Branch || ""; }
 // Staff see their own branch. Service Hub admins, staff marked "All branches" and anyone not in the staff list get the picker.
 // This keeps each office's screens tidy; it is not a security barrier (the lists are shared on the site).
+// Admin = HubRole "Admin" in the staff list. Only admins see the Staff screen (top menu) in both Hubs.
+// Until somebody is made Admin, everyone does, so the first person can set things up. Hiding only:
+// SharePoint permissions still decide who can save staff records (site owners).
+const isAdmin = () => DEMO || myStaff()?.HubRole === "Admin" || !S.staff.some(s => s.HubRole === "Admin");
 const allBranchesOK = () => { if (DEMO) return true; const m = myStaff(); return !m || m.HubRole === "Admin" || m.AllBranches === "Yes"; };
 function setupBranchPicker(){
   const sel = $("#brSel"), list = branches();
   if (!allBranchesOK() && list.length){
     S.branch = brOf(myStaff()); sel.hidden = true;
     let pill = $("#brPill"); if (!pill){ pill = document.createElement("span"); pill.id = "brPill"; pill.className = "brpill"; sel.after(pill); }
-    pill.textContent = S.branch; pill.title = `You see ${S.branch}'s records. A site owner can give you all branches (Training → Staff → All branches).`;
+    pill.textContent = S.branch; pill.title = `You see ${S.branch}'s records. An admin can give you all branches (Staff → Sees all branches).`;
     return;
   }
   if (S.branch && !list.includes(S.branch)) S.branch = "";
@@ -694,9 +699,9 @@ function trnStaffFiltered(){ const f = S.filt.trn, q = f.q.toLowerCase();
 const trnCourses = () => [...S.course].sort((a,b) => (a.Category||"").localeCompare(b.Category||"") || a.Title.localeCompare(b.Title));
 function viewTraining(){
   const sub = S.filt.training.sub;
-  const tabs = `<div class="bar chips"><button class="chip ${sub==="matrix"?"on":""}" data-tsub="matrix">Competency matrix</button><button class="chip ${sub==="staff"?"on":""}" data-tsub="staff">Staff <span>${activeStaff().length}</span></button><button class="chip ${sub==="course"?"on":""}" data-tsub="course">Courses <span>${S.course.length}</span></button></div>`;
+  const tabs = `<div class="bar chips"><button class="chip ${sub==="matrix"?"on":""}" data-tsub="matrix">Competency matrix</button><button class="chip ${sub==="course"?"on":""}" data-tsub="course">Courses <span>${S.course.length}</span></button></div>`;
   if (S.missing.includes("trn") || S.missing.includes("staff")) return `<div class="bar"><h2>Training & Competency</h2></div>${tabs}<div class="banner err">The training lists haven't been set up on SharePoint yet. Run the setup kit, then refresh.</div>`;
-  if (sub === "staff") return viewSimpleList("staff", "Staff", tabs, [["Title","Name"],["EmployeeNo","Emp no."],["Position","Position"],["Department","Department"],["HubRole","Service Hub role"],["StaffStatus","Status"]], "+ New staff member");
+  if (sub === "staff") S.filt.training.sub = "matrix";      // Staff moved to its own screen (top menu, admins)
   if (sub === "course") return viewSimpleList("course", "Courses", tabs, [["Title","Course"],["Category","Category"],["RefresherMonths","Refresher (months)"]], "+ New course");
   const f = S.filt.trn;
   const staff = trnStaffFiltered(), courses = trnCourses();
@@ -731,6 +736,12 @@ function viewTraining(){
   <div class="tablewrap mxwrap"><table class="matrix"><thead><tr><th class="who-cell">Staff member</th>${courses.map(c => `<th class="vh"><span>${esc(c.Title)}</span></th>`).join("")}</tr></thead>
   <tbody>${body}</tbody></table>${staff.length ? "" : `<div class="empty">No staff match</div>`}</div>
   <p class="count">Click a cell to record completion. Empty cells aren't required — click one to add it as extended training.</p>`;
+}
+/* ---- Staff (top menu, admins only) — the same MJE_Staff list the Service Hub's Staff screen edits ---- */
+function viewStaff(){
+  if (S.missing.includes("staff")) return `<div class="bar"><h2>Staff</h2></div><div class="banner err">The staff list hasn't been set up on SharePoint yet. Run the setup kit, then refresh.</div>`;
+  return viewSimpleList("staff", "Staff", `<p class="count" style="margin:-6px 0 12px">Everyone who works for ${esc(BRAND.SHORT)}, used by both Hubs. <b>M365 email</b> is the address the person signs in with; <b>Hub role</b> picks their Service Hub screens, and <b>Admin</b> also gives the Staff screen in both Hubs. Only ${esc(BRAND.SHORT)} site owners can save changes.</p>`,
+    [["Title","Name"],["EmployeeNo","Emp no."],["Position","Position"],["Department","Department"],["Branch","Branch"],["Email","M365 email"],["HubRole","Hub role"],["StaffStatus","Status"]], "+ New staff member");
 }
 function viewSimpleList(key, title, tabs, cols, addLabel){
   const rows = sortRows(S[key], key);
@@ -1781,11 +1792,13 @@ const priPill = p => { const c = {H:"p-crit",M:"p-warn",L:"p-grey"}[p]; return p
 
 /* ---------------- views ---------------- */
 function render(){
+  if ($("#navStaff")) $("#navStaff").hidden = !isAdmin();
+  if (S.view === "staff" && !isAdmin()) S.view = "dash";
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === S.view));
   const banner = DEMO ? `<div class="banner">Demo mode — showing the existing registers as sample data. Changes are kept only until you refresh. Add the app registration details to CONFIG to connect to SharePoint.</div>` : "";
   const tb = S.tile && S.view !== "dash" ? `<div class="filterbar" style="--fbc:var(--c-${GO_LABEL[S.tile][1]})"><span class="ft">Showing from dashboard:</span> <b>${esc(GO_LABEL[S.tile][0])}</b><span class="grow"></span><button class="fchip" data-clearall="1">✕ Clear filter</button></div>` : "";
   const brBanner = S.branch ? `<div class="filterbar" style="--fbc:var(--c-rev)"><span class="ft">Branch:</span> <b>${esc(S.branch)}</b>${S.branch === headOffice() ? ` <span class="count">head office — includes records with no branch</span>` : ""}<span class="grow"></span>${allBranchesOK() ? `<button class="fchip" id="brAll">Show all branches</button>` : ""}</div>` : "";
-  $("#main").innerHTML = banner + brBanner + tb + inBranch(() => ({ dash:viewDash, inc:viewInc, imp:viewImp, risk:viewRisk, assets:viewAssets, training:viewTraining, comp:viewCompliance, rpt:viewReports }[S.view])());
+  $("#main").innerHTML = banner + brBanner + tb + inBranch(() => ({ dash:viewDash, inc:viewInc, imp:viewImp, risk:viewRisk, assets:viewAssets, training:viewTraining, comp:viewCompliance, rpt:viewReports, staff:viewStaff }[S.view])());
   if ($("#brAll")) $("#brAll").onclick = () => { $("#brSel").value = ""; $("#brSel").onchange(); };
   bindView(); bindReports();
 }
@@ -2114,7 +2127,7 @@ function openForm(key, item, prefill = {}, raise = null){
   const audOf = ty => (key === "ins" || key === "area") && ty === AUD;
   let nm = audOf(v.InspType) ? (key === "ins" ? "Internal audit" : "Audit topic") : NAMES[key];
   const setTitle = t => $("#dlgTitle").textContent = (item ? "" : "New ") + nm.toLowerCase().replace(/^./, c => c.toUpperCase()) + (t ? " " + t : "");
-  const KIND = { inc:"Safety Incident Register", imp:"Improvement Register", risk:"Risk Register", rev:"Risk Review Schedule", eq:"Plant & Equipment Register", tt:"Test & Tag Register", staff:"Training & Competency · Staff", course:"Training & Competency · Courses", trn:"Training & Competency", area:"Workplace Inspection Program", ins:"Workplace Inspection", leg:"Legislative Compliance Register", obs:"Task & Observation Monitoring", tbt:"Toolbox Talks" };
+  const KIND = { inc:"Safety Incident Register", imp:"Improvement Register", risk:"Risk Register", rev:"Risk Review Schedule", eq:"Plant & Equipment Register", tt:"Test & Tag Register", staff:"Staff", course:"Training & Competency · Courses", trn:"Training & Competency", area:"Workplace Inspection Program", ins:"Workplace Inspection", leg:"Legislative Compliance Register", obs:"Task & Observation Monitoring", tbt:"Toolbox Talks" };
   const kindOf = ty => audOf(ty) ? "Internal Audit Schedule" : KIND[key];
   $("#dlg").className = "f-" + key;
   $("#dlgKind").textContent = kindOf(v.InspType) + (key === "risk" && v.RegisterType ? " · " + v.RegisterType : "") + (raise ? " · from " + raise.label : "");
