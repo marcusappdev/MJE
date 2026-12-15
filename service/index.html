@@ -212,7 +212,7 @@ const ROUTES = {
   jobs:      { label:"Job Centre",        roles:OFFICE, lists:["jobs","assign","time","mat","notes","comp","resp","numbers"], load:["jobs","assign","time","mat","notes","comp","resp","chk","inv","customers","sites","assets","rates","settings","quotes","trn","tt","inc","supp","prod","contacts","po"], step:"Job Centre — filterable job grid and the job page (Details, Schedule, Time, Materials, Notes & Photos, Checklists, Safety, Purchases, Invoice)" },
   purchases: { label:"Purchasing",        roles:OFFICE, lists:["po","poline","supp","numbers"], load:["po","supp","prod","jobs","settings","customers","sites"], step:"" },
   schedule:  { label:"Scheduler",         roles:OFFICE, lists:["jobs","assign","staff"], load:["jobs","assign","time","comp","customers","sites","settings","trn","tt"], step:"Scheduler — one row per technician, day and week views, drag and drop, clash warnings" },
-  invoices:  { label:"Invoicing",         roles:OFFICE, lists:["inv","iline","pay","sync","numbers"], step:"Invoicing — invoices from completed jobs, deposits, progress, credit notes, payments, Send to MYOB" },
+  invoices:  { label:"Invoicing",         roles:OFFICE, lists:["inv","iline","pay","numbers"], load:["inv","jobs","time","mat","comp","assign","customers","sites","quotes","rates","settings","prod"], step:"" },
   staff:     { label:"Staff",             roles:["Admin"], lists:["staff"], load:["settings"], step:"" },
   settings:  { label:"Settings",          roles:OFFICE, lists:["settings","rates","numbers","chk"], load:["settings","rates"], step:"" },
   timesheet: { label:"Day timesheet",     roles:OFFICE, nav:false, lists:["time"], load:["time","jobs","rates","settings","assign"], step:"" },
@@ -247,7 +247,7 @@ const technicians = () => S.staff.filter(s => s.StaffStatus !== "Left" && (s.Hub
    Port Moresby (head office, the first in Settings → Branches) and Lae. Staff see their own branch.
    Admins, staff marked "All branches" (Staff screen) and anyone not in the staff list get a picker.
    This keeps each office's screens tidy; it is not a security barrier (the lists are shared on the site).
-   Split by branch: jobs, quotes, bookings, purchase orders, the dashboard and Job Centre. Shared: customers, sites, suppliers, staff, rates.
+   Split by branch: jobs, quotes, bookings, purchase orders, invoices, the dashboard and Job Centre. Shared: customers, sites, suppliers, staff, rates.
    A job or quote with no branch counts as the head office. Technicians' My Jobs is never filtered. */
 function branches(){
   const seen = new Set(pickList("Branches"));
@@ -264,10 +264,11 @@ function applyBranchAccess(){
 }
 function inBranch(fn){
   if (!S.branch || S.route === "my" || S.viewAs) return fn();
-  const keep = { jobs:D.jobs, quotes:D.quotes, assign:D.assign, po:D.po };
+  const keep = { jobs:D.jobs, quotes:D.quotes, assign:D.assign, po:D.po, inv:D.inv };
   try {
     if (D.jobs) D.jobs = keep.jobs.filter(j => brOf(j) === S.branch);
     if (D.po) D.po = keep.po.filter(p => brOf(p) === S.branch);
+    if (D.inv){ const jb = new Map((keep.jobs || []).map(j => [j.Title, j])); D.inv = keep.inv.filter(i => brOf(i.Branch ? i : jb.get(i.JobNo)) === S.branch); }   // TSM invoices follow their job
     if (D.quotes) D.quotes = keep.quotes.filter(q => brOf(q) === S.branch);
     // bookings stay whole on the Scheduler, so a technician booked by the other office still shows as busy
     if (D.assign && S.route !== "schedule"){ const mine = new Set((D.jobs || []).map(j => j.Title)); D.assign = keep.assign.filter(a => mine.has(a.Title)); }
@@ -284,10 +285,15 @@ const D = {}, LOADING = {};
 const WINDOW = { time:"EntryDate", mat:"EntryDate", notes:"NoteDate", comp:"CompletedDate", resp:"ResponseDate", assign:"AssignDate", inv:"InvoiceDate", po:"OrderDate" };
 const JOBKEY = { time:"JobNo", mat:"Title", notes:"Title", comp:"Title", resp:"Title", assign:"Title", inv:"JobNo", po:"JobNo" };
 // Rows always read whatever their date: purchase orders still waiting for goods
-const WINDOW_ALSO = { po: ["Draft","Sent","Part received"].map(st => `fields/POStatus eq '${st}'`) };
+// ...and invoices still being worked on, or raised in the Hub and not paid (imported TSM invoices are all "Sent", so they aren't included)
+const WINDOW_ALSO = { po: ["Draft","Sent","Part received"].map(st => `fields/POStatus eq '${st}'`),
+  inv: [...["Draft","Awaiting approval","Approved","Part paid"].map(st => `fields/InvoiceStatus eq '${st}'`), "fields/InvoiceSource eq 'Hub' and fields/InvoiceStatus eq 'Sent'"] };
 async function listWindow(k, filter){
   if (!filter || !WINDOW_ALSO[k]) return listItems(CONFIG.LISTS[k], filter);
-  const parts = await Promise.all([filter, ...WINDOW_ALSO[k]].map(f => listItems(CONFIG.LISTS[k], f)));
+  // InvoiceSource only exists once setup kit v2.9 has been run; until then there are no such rows to read
+  const also = f => k !== "inv" ? listItems(CONFIG.LISTS[k], f) : graph(`/sites/${siteId}/lists/${CONFIG.LISTS[k]}/items?expand=fields&$top=1&$filter=${encodeURIComponent(f)}`, { headers:{ Prefer:"HonorNonIndexedQueriesWarningMayFailRandomly" } })
+    .then(() => listItems(CONFIG.LISTS[k], f), e => { if (isForbidden(e)) throw e; console.warn("Skipped:", f, e.message); return []; });
+  const parts = await Promise.all([listItems(CONFIG.LISTS[k], filter), ...WINDOW_ALSO[k].map(also)]);
   if (parts.some(r => r.filtered === false)) return parts.find(r => r.filtered === false);
   const seen = new Set(), out = []; parts.flat().forEach(r => { if (!seen.has(r.id)) { seen.add(r.id); out.push(r); } });
   out.filtered = true; return out;
@@ -321,7 +327,7 @@ async function needJob(no){
   })); } finally { S.jobLoading.delete(no); }
 }
 function loadAllHistory(){ S.history = "all"; Object.keys(S.win).forEach(k => delete D[k]); S.win = {}; S.jobFull.clear(); statusSyncDone = false; render(); }
-function refreshData(){ Object.keys(D).forEach(k => delete D[k]); S.win = {}; S.jobFull.clear(); S.poRead.clear(); statusSyncDone = false; render(); }
+function refreshData(){ Object.keys(D).forEach(k => delete D[k]); S.win = {}; S.jobFull.clear(); S.poRead.clear(); S.invRead.clear(); S.invKit = S.invKit || undefined; S.invKitAsked = false; statusSyncDone = false; render(); }
 
 /* ---------------- job rules (every screen uses these) ----------------
    Technicians never edit MJE_Jobs. A job's status is worked out from what has happened:
@@ -369,11 +375,11 @@ async function syncJobStatuses(){
   }
 }
 // Work done but not yet invoiced (ex GST). Fixed-price jobs: quoted amount; do & charge: billable time x rate + billable materials.
-// Deposit and progress invoices already raised for the job are taken off.
+// Invoices already raised for the job are taken off, after any credit notes (do & charge: deposits and progress invoices only).
 const rateFor = code => (D.rates || []).find(r => r.RateCode && r.RateCode === code);
 function unbilledValue(j){
   const no = j.Title;
-  const billed = (D.inv || []).filter(i => i.JobNo === no && i.InvoiceStatus !== "Void" && ["Deposit","Progress"].includes(i.InvoiceType)).reduce((a, i) => a + num(i.SubtotalEx), 0);
+  const billed = earlierInvoices(j).reduce((a, x) => a + x.net, 0);
   if (j.BillingBasis === "Fixed price (quoted)") return { value: Math.max(0, num(j.QuotedAmountEx) - billed), noRate: 0 };
   let value = 0, noRate = 0;
   (D.time || []).filter(t => t.JobNo === no && t.Billable !== "No" && !t.InvoiceNo).forEach(t => {
@@ -458,7 +464,7 @@ function render(){
   if (needsJob(jn)){ const route = S.route, param = S.param; needJob(jn).then(() => { if (S.route === route && S.param === param) render(); }); }
   if (windowed() && ["dash","jobs","schedule","customers","site"].includes(S.route) && !jn)
     banner += `<div class="banner hist"><span>Showing time, materials, notes, bookings and invoices from the last ${loadDays()} days (since ${fmtDate(Object.values(S.win)[0])}) — plus bookings ahead. Opening a job shows its whole history.</span><span class="grow"></span><button class="btn" id="loadAll">Load all history</button></div>`;
-  const view = { dash:viewDash, customers:viewCustomers, site:viewSite, quotes:viewQuotes, jobs:viewJobs, schedule:viewSchedule, invoices:viewTodo, staff:viewStaff, settings:viewSettings, suppliers:viewSuppliers, products:viewProducts, purchases:viewPurchases, timesheet:viewTimesheet, my:viewMy }[S.route] || viewNoAccess;
+  const view = { dash:viewDash, customers:viewCustomers, site:viewSite, quotes:viewQuotes, jobs:viewJobs, schedule:viewSchedule, invoices:viewInvoices, staff:viewStaff, settings:viewSettings, suppliers:viewSuppliers, products:viewProducts, purchases:viewPurchases, timesheet:viewTimesheet, my:viewMy }[S.route] || viewNoAccess;
   $("#main").innerHTML = banner + inBranch(view);
   if ($("#backOffice")) $("#backOffice").onclick = () => { S.viewAs = ""; go("dash"); };
   if ($("#loadAll")) $("#loadAll").onclick = loadAllHistory;
@@ -472,7 +478,7 @@ function bindView(){
   document.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => go(b.dataset.go);
     b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(b.dataset.go); } }; });
   if ($("#refresh")) $("#refresh").onclick = refreshData;
-  bindCustomers(); bindRoles(); bindQuotes(); bindSettings(); bindJobs(); bindPurchases(); bindTimesheet(); bindSchedule(); bindMy();
+  bindCustomers(); bindRoles(); bindQuotes(); bindSettings(); bindJobs(); bindPurchases(); bindInvoices(); bindTimesheet(); bindSchedule(); bindMy();
   const va = $("#viewAs"); if (va) va.onclick = () => { const n = $("#viewAsName").value; if (!n) return toast("Pick a technician first"); S.viewAs = n; go("my"); };
 }
 
@@ -1144,6 +1150,7 @@ const NUMBERING = {
   quote: ["QuoteFormat", "Quote numbers", () => `${setting("QuotePrefix", "Q")}-{yyyy}-{n:3}`],
   job:   ["JobFormat",   "Job numbers",   () => `${setting("JobPrefix", "J")}-{yyyy}-{n:3}`],
   po:    ["POFormat",    "Purchase order numbers", () => "{n}"],
+  inv:   ["InvoiceFormat", "Invoice and credit note numbers", () => "TEST-{n}"],      // test numbers until go-live, when it's set to {n}
 };
 const numFormat = kind => setting(NUMBERING[kind][0], "") || NUMBERING[kind][2]();
 const numCounter = (fmt, kind) => fmt.replace(/\{yyyy\}/g, YEAR).replace(/[-_/ .]?\{n(:\d+)?\}/g, "") || kind.toUpperCase();
@@ -1205,7 +1212,7 @@ const FORMS = {
     ["Customer", [["Title","Customer name (billing entity)","text",{req:1,w:2}], ["CustomerCode","Customer code (TSM / MYOB)","text",{roEdit:1}], ["TradingName","Trading name","text"],
       ["CustomerType","Type","select",{opts:CUST_TYPES,req:1}], ["CustomerStatus","Status","select",{opts:["Active","On hold","Inactive"],req:1}] ]],
     ["Accounts", [["AccountsContact","Accounts contact","text"], ["Email","Accounts email (invoices go here)","email"], ["Phone","Phone","tel"],
-      ["PaymentTermsDays","Payment terms (days)","number",{min0:1}], ["CODOnly","Cash on delivery (COD) only?","select",{opts:["No","Yes"]}], ["TIN","TIN","text"], ["BillingAddress","Billing address","textarea",{w:3}] ]],
+      ["PaymentTermsDays","Payment terms (days)","number",{min0:1}], ["CODOnly","Cash on delivery (COD) only?","select",{opts:["No","Yes"]}], ["TIN","TIN","text"], ["GSTWithheld","Withholds GST and pays the IRC (s65A)?","select",{opts:["No","Yes"]}], ["BillingAddress","Billing address","textarea",{w:3}] ]],
     ["Notes", [["Notes","Notes","textarea",{w:3}]]] ] },
   site: { list:"sites", name:"Site", kind:"Customers & Sites · Site", counter:"S", code:"SiteCode", prefix:"S-", width:4, sections:[
     ["Site", [["Title","Site name","text",{req:1,w:2}], ["SiteCode","Site code","text",{ro:1}], ["CustomerCode","Customer","select",{req:1,w:2,opts:custOpts}], ["SiteStatus","Status","select",{opts:["Active","Inactive"]}], ["Branch","Branch","select",{opts:() => branches()}] ]],
@@ -2665,11 +2672,628 @@ function jobPurchases(j){
 const jobOnOrder = no => (D.po || []).filter(p => p.JobNo === no && PO_WAITING.includes(poStatus(p)));
 
 /* =====================================================================
+   INVOICING (stage 1: tax invoices and credit notes)
+   Draft → (Awaiting approval) → Approved → Sent → Part paid / Paid, or Void.
+   · Drafted from a finished job: one line at the quoted price, or labour and materials used.
+   · Approving locks the invoice, stamps its number on the job's time and materials, and marks the job Invoiced.
+   · An approved invoice is never edited. Before it is sent it can be voided; after that, use a credit note.
+   · Numbers are never reused: a mistake is voided with a reason, so every number is accounted for.
+   · Invoices imported from TSM (InvoiceSource blank) are history: their payments are in MYOB, so they never count as unpaid here.
+   Credit notes keep positive lines; their totals are stored as negatives.
+   ===================================================================== */
+const INV_OPEN = ["Draft","Awaiting approval"], INV_LIVE = ["Approved","Sent","Part paid"], INV_TYPES = ["Final","Progress","Deposit"];
+const INVPILL = { Draft:"p-grey", "Awaiting approval":"p-warn", Approved:"p-info", Sent:"p-info", "Part paid":"p-warn", Paid:"p-ok", Void:"p-grey" };
+const invStatus = i => i.InvoiceStatus || "Draft";
+const isHubInv = i => i.InvoiceSource === "Hub", isCN = i => i.InvoiceType === "Credit Note", isTestInv = i => /^TEST/i.test(i.Title || "");
+const invKind = i => isCN(i) ? "Credit note" : "Tax invoice";
+const invUnpaid = i => isHubInv(i) && !isCN(i) && INV_LIVE.includes(invStatus(i)) && num(i.BalanceDue) > 0.004;
+const invLate = i => invUnpaid(i) && !!i.DueDate && i.DueDate < TODAY;
+const invToMyob = i => isHubInv(i) && !isTestInv(i) && !INV_OPEN.includes(invStatus(i)) && invStatus(i) !== "Void" && i.MyobStatus !== "Posted";
+const invPill = i => `<span class="pill ${INVPILL[invStatus(i)] || "p-grey"}">${esc(invStatus(i))}</span>${isCN(i) ? ` <span class="pill p-grey">Credit note</span>` : ""}${invLate(i) ? ` <span class="pill p-crit">overdue</span>` : ""}`;
+const invByNo = no => (D.inv || []).find(i => i.Title === no);
+const invLines = no => (D.iline || []).filter(l => l.Title === no).sort((a, b) => num(a.LineNo) - num(b.LineNo));
+const invPays = no => (D.pay || []).filter(p => p.InvoiceNo === no).sort((a, b) => String(a.PaymentDate || "").localeCompare(String(b.PaymentDate || "")));
+const INV_NO_PERMISSION = `You don't have permission to change invoices — they're for the ${BRAND.SHORT} office.`;
+const k2s = v => num(v) < 0 ? "-" + k2(-num(v)) : k2(v);
+// Who can approve: the people named in Settings → Invoice approvers (name or email, one per line); nobody named = Admins
+const invApprovers = () => setting("InvoiceApprovers", "").split(/\r?\n/).map(norm).filter(Boolean);
+function canApprove(){
+  const a = invApprovers(); if (!a.length) return S.role === "Admin";
+  return [S.me?.Title, S.me?.Email, account?.username].some(x => x && a.includes(norm(x)));
+}
+const filterText = v => String(v).replace(/'/g, "''");
+
+/* ---------------- reading ---------------- */
+// The lists need the columns added by setup kit v2.9. Without them SharePoint would quietly drop what they hold, so nothing can be raised.
+async function checkInvKit(){
+  if (DEMO) return S.invKit = true;
+  if (S.invKit) return true;
+  if (missingFor(["inv","iline","pay"]).length) return S.invKit = false;
+  const j = await graph(`/sites/${siteId}/lists/${CONFIG.LISTS.inv}/columns?$select=name&$top=500`), have = new Set(j.value.map(c => c.name));
+  return S.invKit = ["InvoiceSource","Branch","BillTo","WorkPerformed","ApprovedBy"].every(c => have.has(c));
+}
+// Lines and payments are read per invoice, when it's opened
+async function needInvoice(no, force){
+  if (!D.iline) D.iline = []; if (!D.pay) D.pay = [];
+  if (DEMO || !no || (S.invRead.has(no) && !force)) return;
+  const q = filterText(no);
+  if (!invByNo(no)){ const r = await listItems(CONFIG.LISTS.inv, `fields/Title eq '${q}'`); const x = r.find(i => i.Title === no); if (x) D.inv.push(x); }
+  const [ls, ps] = await Promise.all([listItems(CONFIG.LISTS.iline, `fields/Title eq '${q}'`), listItems(CONFIG.LISTS.pay, `fields/InvoiceNo eq '${q}'`)]);
+  D.iline = D.iline.filter(l => l.Title !== no).concat(ls.filter(l => l.Title === no));
+  D.pay = D.pay.filter(p => p.InvoiceNo !== no).concat(ps.filter(p => p.InvoiceNo === no));
+  S.invRead.add(no);
+}
+// Straight from SharePoint before anything is billed: someone else may have just added time, or invoiced the job
+async function freshJob(no){
+  if (DEMO || !no) return;
+  const q = filterText(no);
+  await Promise.all(["time","mat","comp","inv"].map(async k => {
+    const rows = await listItems(CONFIG.LISTS[k], `fields/${JOBKEY[k]} eq '${q}'`);
+    D[k] = (D[k] || []).filter(r => r[JOBKEY[k]] !== no).concat(rows.filter(r => r[JOBKEY[k]] === no));
+  }));
+  const j = jobByNo(no); if (j) await freshRow("jobs", j);
+}
+async function freshRow(key, row){
+  if (DEMO) return row;
+  const r = await graph(`/sites/${siteId}/lists/${CONFIG.LISTS[key]}/items/${row.id}?expand=fields`);
+  Object.keys(row).forEach(k => { if (k !== "id" && !(k in r.fields)) delete row[k]; });
+  return Object.assign(row, r.fields, { id: row.id });
+}
+
+/* ---------------- what a job still has to be billed ---------------- */
+// Earlier invoices on the job that come off the next one, after any credit notes. Fixed price: all of them. Do & charge: deposits and progress invoices.
+function earlierInvoices(j, except){
+  const live = (D.inv || []).filter(i => i.JobNo === j.Title && i.Title !== except && ![...INV_OPEN, "Void"].includes(invStatus(i)));
+  const credited = no => live.filter(c => isCN(c) && c.AppliesToInvoice === no).reduce((t, c) => t + Math.abs(num(c.SubtotalEx)), 0);
+  const fixed = j.BillingBasis === "Fixed price (quoted)";
+  return live.filter(i => !isCN(i) && (fixed || ["Deposit","Progress"].includes(i.InvoiceType))).map(i => ({ i, net: r2(num(i.SubtotalEx) - credited(i.Title)) })).filter(x => x.net > 0.004);
+}
+const billable = (j, invNo) => ({
+  time: (D.time || []).filter(t => t.JobNo === j.Title && t.Billable !== "No" && (!t.InvoiceNo || t.InvoiceNo === invNo)),
+  mat: (D.mat || []).filter(m => m.Title === j.Title && m.Billable !== "No" && (!m.InvoiceNo || m.InvoiceNo === invNo)) });
+const hoursOf = t => num(t.BillableHours ?? t.ActualHours);
+// Each line remembers the time entries / materials it was made from, and what they said at the time, e.g. "T:<ref>=3.5@ELEC"
+const refId = r => r.ClientRef || "#" + r.id;
+const timeRef = t => `T:${refId(t)}=${hoursOf(t)}@${t.LabourRateCode || ""}`, matRef = m => `M:${refId(m)}=${num(m.Qty)}@${num(m.UnitSell)}`;
+const lineRefs = ls => ls.flatMap(l => String(l.SourceRefs || "").split(/\r?\n/)).map(x => x.trim()).filter(x => /^[TM]:/.test(x))
+  .map(x => { const k = x.lastIndexOf("="); return { kind:x[0], ref:x.slice(2, k), text:x }; });
+const refRow = (j, r) => r.kind === "T" ? D.time.find(t => t.JobNo === j.Title && refId(t) === r.ref) : D.mat.find(m => m.Title === j.Title && refId(m) === r.ref);
+
+function buildInvLines(j, type, amount, invNo){
+  if (type !== "Final") return [{ LineKind: type === "Deposit" ? "Deposit" : "Fee", Description: type === "Deposit" ? `Deposit for job ${j.Title}` : `Progress invoice for job ${j.Title}`, Qty:1, Unit:"each", UnitPriceEx: amount, TaxCode:"GST" }];
+  const out = [];
+  if (j.BillingBasis === "Fixed price (quoted)")
+    out.push({ LineKind:"Fee", Description: j.QuoteNo ? `Works completed as per quotation ${j.QuoteNo}` : "Works completed as quoted", Qty:1, Unit:"each", UnitPriceEx: j.QuotedAmountEx == null || j.QuotedAmountEx === "" ? "" : num(j.QuotedAmountEx), TaxCode:"GST" });
+  else {
+    const b = billable(j, invNo), by = new Map();
+    b.time.forEach(t => { const c = t.LabourRateCode || ""; if (!by.has(c)) by.set(c, []); by.get(c).push(t); });
+    by.forEach((rows, code) => {
+      const r = rateFor(code), perHour = !r || !r.RateUnit || r.RateUnit === "Hour";
+      out.push({ LineKind:"Labour", Description: r?.Title || (code ? `Labour — ${code}` : "Labour"), Qty: perHour ? r2(rows.reduce((t, x) => t + hoursOf(x), 0)) : rows.length, Unit: UNIT_OF[r?.RateUnit] || "hr",
+        UnitPriceEx: r ? num(r.RateEx) : "", TaxCode:"GST", SourceRefs: rows.map(timeRef).join("\n") });
+    });
+    b.mat.forEach(m => out.push({ LineKind:"Materials", Description: m.Description || m.ItemCode || "Materials", Qty: num(m.Qty), Unit: m.Unit || "each", UnitPriceEx: num(m.UnitSell) > 0 ? num(m.UnitSell) : "", TaxCode:"GST", SourceRefs: matRef(m) }));
+  }
+  earlierInvoices(j, invNo).forEach(({ i, net }) => out.push({ LineKind:"Less deposit", Description:`Less already invoiced on ${i.Title}${i.InvoiceDate ? ` (${fmtDate(i.InvoiceDate)})` : ""}`, Qty:1, Unit:"each", UnitPriceEx:-net, TaxCode:"GST" }));
+  return out;
+}
+const lineFields = (no, l, n, sign) => ({ Title:no, LineNo:n, LineKind:l.LineKind, Description: String(l.Description || "").trim(),
+  ...(l.LineKind === "Text" ? { Qty:null, Unit:null, UnitPriceEx:null, TaxCode:null, LineTotalEx:null } : { Qty:num(l.Qty), Unit:l.Unit || null, UnitPriceEx: l.UnitPriceEx === "" || l.UnitPriceEx == null ? null : num(l.UnitPriceEx), TaxCode:l.TaxCode || "GST", LineTotalEx: r2(sign * lineAmount(l)) }),
+  SourceRefs: l.SourceRefs || null });
+const signOf = i => isCN(i) ? -1 : 1;
+const headTotals = (ls, sign) => { const t = totalsOf(ls); return { SubtotalEx: r2(sign * t.sub), GST: r2(sign * t.gst), TotalInc: r2(sign * t.inc) }; };
+async function addInvLines(no, ls, sign){
+  if (!D.iline) D.iline = [];
+  for (const [n, l] of ls.entries()) await saveRow("iline", null, lineFields(no, l, n + 1, sign));
+}
+
+/* ---------------- raising one ---------------- */
+async function openNewInvoice(no){
+  const j = jobByNo(no); if (!j) return toast(`There's no job ${no}`);
+  if (!(await checkInvKit())) return toast("The invoice lists need setup kit v2.9 first");
+  const draft = (D.inv || []).find(i => i.JobNo === no && isHubInv(i) && INV_OPEN.includes(invStatus(i)));
+  if (draft) return go("invoices", draft.Title);
+  const st = jobState(j, jobFacts());
+  if (st === "Cancelled") return toast(`Job ${no} is cancelled`);
+  if (st === "Invoiced") return toast(`Job ${no} is already invoiced${j.InvoiceNo ? ` on ${j.InvoiceNo}` : ""}`);
+  const done = st === "Completed", fixed = j.BillingBasis === "Fixed price (quoted)";
+  openDialog({ cls:"f-inv", kind:"Invoicing · New", title:`Invoice job ${no}`, save:"Create draft",
+    body:`<fieldset><legend>Invoice</legend><div class="fg">
+      <label class="fld w2"><span class="req">Type</span><select name="type" required><option value="Final" ${done ? "selected" : ""}>Final — ${fixed ? "the quoted price" : "labour and materials used"}</option><option value="Progress" ${done ? "" : "selected"}>Progress — part of the job</option><option value="Deposit">Deposit — before the work</option></select></label>
+      <label class="fld" id="amtBox" ${done ? "hidden" : ""}><span>Amount ex GST</span><input type="number" step="any" min="0" name="amt"></label></div></fieldset>
+      <p class="count">${esc(j.CustomerName || "")}${j.SiteName ? " · " + esc(j.SiteName) : ""} · job is <b>${esc(st)}</b>${j.COD === "Yes" ? ` · <span class="pill p-warn">COD</span>` : ""}.
+      ${done ? "" : "The job isn't signed off yet. A final invoice marks it as Invoiced, so wait for the sign-off unless the work is finished."} Deposits and progress invoices come off the final invoice automatically.</p>`,
+    onSubmit: async () => {
+      const type = val("type"), amt = num(val("amt"));
+      if (type !== "Final" && amt <= 0) return toast("Enter the amount ex GST");
+      const i = await createInvoice(no, type, amt); $("#dlg").close(); if (i) go("invoices", i.Title);
+    } });
+  $("#dlgBody [name=type]").onchange = e => { $("#amtBox").hidden = e.target.value === "Final"; };
+}
+async function createInvoice(no, type, amount){
+  await freshJob(no);
+  const j = jobByNo(no), draft = D.inv.find(i => i.JobNo === no && isHubInv(i) && INV_OPEN.includes(invStatus(i)));
+  if (draft){ toast(`Job ${no} already has a draft: ${draft.Title}`); return draft; }
+  if (["Invoiced","Cancelled"].includes(j.JobStatus)) throw new Error(`Job ${no} is now ${j.JobStatus.toLowerCase()} — refresh to see the latest`);
+  const ls = buildInvLines(j, type, amount); if (!ls.length) throw new Error("There's no billable time or materials on this job yet");
+  const c = (D.customers || []).find(x => x.CustomerCode === j.CustomerCode), site = (D.sites || []).find(x => x.SiteCode === j.SiteCode), q = j.QuoteNo ? (D.quotes || []).find(x => x.Title === j.QuoteNo) : null;
+  const comps = D.comp.filter(x => x.Title === no && validCompletion(x)).sort((a, b) => (a.CompletedDate || "").localeCompare(b.CompletedDate || ""));
+  const fixed = j.BillingBasis === "Fixed price (quoted)", done = comps.map(x => x.WorkSummary).filter(Boolean).join("\n\n");
+  const terms = j.COD === "Yes" ? 0 : c?.PaymentTermsDays != null && c.PaymentTermsDays !== "" ? num(c.PaymentTermsDays) : num(setting("PaymentTermsDays", 30));
+  return saveInvoice({ InvoiceType:type, CustomerCode:j.CustomerCode, CustomerName:c?.Title || j.CustomerName, JobNo:no, QuoteNo:j.QuoteNo, InvoiceDate:TODAY, DueDate:addDays(TODAY, terms), Layout: fixed || type !== "Final" ? "Summary" : "Itemised",
+    CustomerOrderNo:j.CustomerOrderNo, Branch: brOf(j), BillTo:[c?.Title || j.CustomerName, c?.BillingAddress].filter(Boolean).join("\n"), SiteName: site?.Title || j.SiteName,
+    SiteAddress:[site?.Address, [site?.Town, site?.Province].filter(Boolean).join(", ")].filter(Boolean).join("\n"), ContactName: j.ContactName || c?.AccountsContact,
+    WorkPerformed: (fixed ? q?.Scope || j.Description : done || j.Description) || "", JobSheetNo: [...new Set(comps.map(x => x.JobSheetNo).filter(Boolean))].join(", ") }, ls);
+}
+async function saveInvoice(f, ls){
+  const no = await nextNumber("inv", D.inv.map(i => i.Title)), sign = f.InvoiceType === "Credit Note" ? -1 : 1;
+  const i = await saveRow("inv", null, { ...f, Title:no, InvoiceStatus:"Draft", InvoiceSource:"Hub", MyobStatus:"Not sent", PreparedBy: me(), ...headTotals(ls, sign), AmountPaid:0, BalanceDue:0 });
+  if (!D.pay) D.pay = [];
+  try { await addInvLines(no, ls, sign); S.invRead.add(no); toast(`Draft ${no} created`); }
+  catch(e){ console.error(e); S.invRead.delete(no); toast(`Draft ${no} was created but its lines didn't all save — open it and click Rebuild lines`); }
+  return i;
+}
+// A credit note copies the invoice's lines; change the quantities or remove lines to credit part of it
+async function createCredit(i){
+  await needInvoice(i.Title, true); await freshJob(i.JobNo);
+  i = invByNo(i.Title);
+  const open = D.inv.find(c => isCN(c) && c.AppliesToInvoice === i.Title && INV_OPEN.includes(invStatus(c))); if (open) return open;
+  const ls = invLines(i.Title).map(({ LineKind, Description, Qty, Unit, UnitPriceEx, TaxCode }) => ({ LineKind, Description, Qty, Unit, UnitPriceEx, TaxCode }));
+  const pick = ["CustomerCode","CustomerName","JobNo","QuoteNo","Layout","CustomerOrderNo","Branch","BillTo","SiteName","SiteAddress","ContactName","JobSheetNo"].reduce((o, k) => ({ ...o, [k]: i[k] }), {});
+  if (!isHubInv(i)){ const c = D.customers.find(x => x.CustomerCode === i.CustomerCode); pick.BillTo = [c?.Title || i.CustomerName, c?.BillingAddress].filter(Boolean).join("\n"); pick.Layout = "Summary"; pick.Branch = brOf(jobByNo(i.JobNo)); }
+  return saveInvoice({ ...pick, InvoiceType:"Credit Note", AppliesToInvoice:i.Title, InvoiceDate:TODAY, WorkPerformed:`Credit for tax invoice ${i.Title}${i.InvoiceDate ? ` dated ${fmtDate(i.InvoiceDate)}` : ""}` },
+    ls.length ? ls : [{ LineKind:"Fee", Description:`Credit for invoice ${i.Title}`, Qty:1, Unit:"each", UnitPriceEx:"", TaxCode:"GST" }]);
+}
+const creditedInc = no => (D.inv || []).filter(c => isCN(c) && c.AppliesToInvoice === no && ![...INV_OPEN, "Void"].includes(invStatus(c))).reduce((t, c) => t + Math.abs(num(c.TotalInc)), 0);
+
+/* ---------------- list ---------------- */
+S.ivf = { q:"", status:"ready" }; S.ie = {}; S.invRead = new Set(); S.invKit = undefined;
+const INV_FILTERS = [["ready","Ready to invoice"],["Draft","Drafts"],["Awaiting approval","Awaiting approval"],["Approved","Approved, not sent"],["unpaid","Unpaid"],["late","Overdue"],["myob","To enter in MYOB"],["Paid","Paid"],["Void","Void"],["all","All"]];
+window.addEventListener("beforeunload", e => { if (Object.values(S.ie).some(x => x.dirty)) { e.preventDefault(); e.returnValue = ""; } });
+const invKitBanner = () => S.invKit === false ? `<div class="banner err">The invoice lists need new columns before invoices can be raised. Run setup kit <b>v2.9</b> (steps 10, 12, 15 and 16), then refresh this page.</div>` : "";
+const testBanner = () => /^TEST/i.test(numFormat("inv")) ? `<div class="banner">Test numbers are in use (${esc(numFormat("inv"))}) while TSM is still issuing invoices. Test invoices are marked TEST when printed and are only emailed to you. At go-live, set the invoice number in Settings → Numbering &amp; lists.</div>` : "";
+function viewInvoices(){
+  if (S.invKit === undefined && !S.invKitAsked){ S.invKitAsked = true; checkInvKit().then(render).catch(e => console.warn("Couldn't check the invoice columns", e.message)); }
+  if (S.param && INV_FILTERS.some(([k]) => k === S.param)){ S.ivf.status = S.param; history.replaceState(null, "", "#/invoices"); S.param = ""; }
+  if (S.param) return viewInvoice(S.param);
+  const f = S.ivf, q = norm(f.q), all = D.inv || [], facts = jobFacts();
+  const ready = D.jobs.filter(j => jobState(j, facts) === "Completed").map(j => ({ j, v: unbilledValue(j), d: all.find(i => i.JobNo === j.Title && isHubInv(i) && INV_OPEN.includes(invStatus(i))) }));
+  const hub = all.filter(isHubInv), unpaid = hub.filter(invUnpaid), late = unpaid.filter(invLate), wait = hub.filter(i => invStatus(i) === "Awaiting approval"), sum = (a, k) => a.reduce((t, i) => t + num(i[k]), 0);
+  const match = i => f.status === "all" || (f.status === "unpaid" ? invUnpaid(i) : f.status === "late" ? invLate(i) : f.status === "myob" ? invToMyob(i) : invStatus(i) === f.status);
+  const hit = a => !q || norm(a.join(" ")).includes(q);
+  const tile = (st, label, v, sub, alert) => `<div class="card kpi k-inv ${alert ? "alert" : ""}" role="button" tabindex="0" data-ivf="${st}"><div class="l">${label}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  let table;
+  if (f.status === "ready"){
+    const rows = ready.filter(({ j }) => hit([j.Title, j.CustomerName, j.SiteName, j.Description, j.CustomerOrderNo, j.QuoteNo])).sort((a, b) => (a.j.CompletedDate || "").localeCompare(b.j.CompletedDate || "") || String(a.j.Title).localeCompare(String(b.j.Title), undefined, { numeric:true }));
+    table = `<div class="tablewrap"><table><thead><tr><th>Job</th><th>Customer · site</th><th>Work</th><th>Completed</th><th>Order no.</th><th>Billing</th><th>To invoice ex GST</th><th></th></tr></thead><tbody>
+    ${rows.slice(0, 300).map(({ j, v, d }) => `<tr data-go="jobs/${encodeURIComponent(j.Title)}/invoice" tabindex="0"><td class="mono"><b>${esc(j.Title)}</b></td><td><b>${esc(j.CustomerName || "")}</b>${j.SiteName ? `<br><span class="count">${esc(j.SiteName)}</span>` : ""}</td>
+      <td class="clip"><div>${esc(j.Description || "")}</div></td><td class="mono">${fmtDate(j.CompletedDate)}</td><td>${esc(j.CustomerOrderNo || "") || `<span class="count">none</span>`}</td>
+      <td>${j.BillingBasis === "Fixed price (quoted)" ? "Fixed price" : "Do &amp; charge"}${j.COD === "Yes" ? ` <span class="pill p-warn">COD</span>` : ""}</td><td class="mono">${k2(v.value)}${v.noRate ? ` <span class="flag" title="${v.noRate} h with no labour rate">rate?</span>` : ""}</td>
+      <td class="nogo">${d ? `<button class="btn sm" data-openinv="${esc(d.Title)}">Open draft ${esc(d.Title)}</button>` : `<button class="btn sm primary" data-newinv="${esc(j.Title)}">Create invoice</button>`}</td></tr>`).join("")}
+    </tbody></table>${rows.length ? "" : `<div class="empty">${q ? "No finished jobs match" : "Nothing to invoice — jobs show here once they're signed off"}</div>`}</div>`;
+  } else {
+    const rows = all.filter(i => match(i) && hit([i.Title, i.CustomerName, i.CustomerCode, i.JobNo, i.QuoteNo, i.CustomerOrderNo, i.SiteName, i.MyobNumber])).sort((a, b) => (b.InvoiceDate || "").localeCompare(a.InvoiceDate || "") || String(b.Title).localeCompare(String(a.Title), undefined, { numeric:true }));
+    const myob = f.status === "myob";
+    table = `<div class="tablewrap"><table><thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Job</th><th>Order no.</th><th>Total inc GST</th><th>Balance</th><th>Due</th><th>Status</th><th>MYOB</th></tr></thead><tbody>
+    ${rows.slice(0, 300).map(i => `<tr data-go="invoices/${encodeURIComponent(i.Title)}" tabindex="0"><td class="mono"><b>${esc(i.Title)}</b></td><td class="mono">${fmtDate(i.InvoiceDate)}</td><td><b>${esc(i.CustomerName || "")}</b>${myob ? `<br><span class="count mono">${esc(i.CustomerCode || "")}</span>` : ""}</td><td class="mono">${esc(i.JobNo || "")}</td><td>${esc(i.CustomerOrderNo || "")}</td>
+      <td class="mono">${k2s(i.TotalInc)}</td><td class="mono">${isHubInv(i) && !INV_OPEN.includes(invStatus(i)) && invStatus(i) !== "Void" ? k2s(i.BalanceDue) : ""}</td><td class="mono" ${invLate(i) ? 'style="color:var(--crit);font-weight:600"' : ""}>${isCN(i) ? "" : fmtDate(i.DueDate)}</td>
+      <td>${isHubInv(i) ? invPill(i) : `<span class="pill p-grey" title="Imported from TSM — its payments are in MYOB">TSM${isCN(i) ? " credit note" : ""}</span>`}</td>
+      <td class="${myob ? "nogo" : "mono"}">${myob ? `<button class="btn sm" data-myob="${esc(i.Title)}">Enter no.</button>` : esc(i.MyobNumber || "")}</td></tr>`).join("")}
+    </tbody></table>${rows.length ? "" : `<div class="empty">${myob ? "Nothing waiting to go into MYOB" : "No invoices match"}</div>`}</div>${rows.length > 300 ? `<p class="count">Showing the newest 300 of ${rows.length} — search to narrow.</p>` : ""}`;
+  }
+  return `
+  <div class="bar"><h2>Invoicing</h2><span class="grow"></span><button class="btn" id="refresh">↻ Refresh</button><button class="btn" id="invForJob">Invoice another job…</button></div>
+  ${notSetUp(ROUTES.invoices.lists)}${invKitBanner()}${testBanner()}
+  <div class="grid kpis">
+    ${tile("ready", "Ready to invoice", k2(ready.reduce((t, x) => t + x.v.value, 0)), `${ready.length} finished job${ready.length === 1 ? "" : "s"} · ex GST`)}
+    ${tile("Awaiting approval", "Awaiting approval", wait.length, `${k2s(sum(wait, "TotalInc"))} inc GST`, wait.length && canApprove())}
+    ${tile("unpaid", "Unpaid", k2(sum(unpaid, "BalanceDue")), `${unpaid.length} invoice${unpaid.length === 1 ? "" : "s"} raised in the Hub`)}
+    ${tile("late", "Overdue", k2(sum(late, "BalanceDue")), `${late.length} past the due date`, late.length)}
+  </div>
+  <div class="bar"><input type="search" id="ivq" placeholder="Search invoice, customer, job, order no…" value="${esc(f.q)}"></div>
+  <div class="bar chips" style="display:flex;flex-wrap:wrap">${INV_FILTERS.map(([v, l]) => { const n = v === "ready" ? ready.length : v === "myob" ? hub.filter(invToMyob).length : INV_OPEN.includes(v) || v === "Approved" ? hub.filter(i => invStatus(i) === v).length : 0; return `<button class="chip ${f.status === v ? "on" : ""}" data-ivf="${v}">${l}${n ? ` (${n})` : ""}</button>`; }).join("")}</div>
+  ${S.win.inv ? `<p class="count">${f.status === "ready" ? `Amounts count time and materials from the last ${loadDays()} days. The invoice itself picks up everything unbilled on the job, whatever its age.` : `Showing every open or unpaid Hub invoice, and others from the last ${loadDays()} days.`} <button class="btn sm" id="loadAll">Load all history</button></p>` : ""}
+  ${table}`;
+}
+
+/* ---------------- one invoice ---------------- */
+// Time and materials added or changed on the job since the draft was made (do & charge only)
+function invDrift(i, ls){
+  const j = jobByNo(i.JobNo); if (!j || isCN(i) || i.InvoiceType !== "Final" || j.BillingBasis === "Fixed price (quoted)") return null;
+  const refs = lineRefs(ls), b = billable(j, i.Title), have = new Set(refs.map(r => r.text)), ids = new Set(refs.map(r => r.kind + r.ref));
+  const now = [...b.time.map(t => ({ id:"T" + refId(t), text:timeRef(t) })), ...b.mat.map(m => ({ id:"M" + refId(m), text:matRef(m) }))];
+  return { extra: now.filter(x => !ids.has(x.id)).length, changed: now.filter(x => ids.has(x.id) && !have.has(x.text)).length, gone: refs.filter(r => !now.some(x => x.id === r.kind + r.ref)).length };
+}
+const driftText = d => [d.extra && `${d.extra} billable item${d.extra === 1 ? " isn't" : "s aren't"} on this invoice`, d.changed && `${d.changed} ha${d.changed === 1 ? "s" : "ve"} changed since it was drafted`, d.gone && `${d.gone} ha${d.gone === 1 ? "s" : "ve"} been removed or billed elsewhere`].filter(Boolean).join(", ");
+function invProblems(i, ls){
+  const out = [];
+  if (!ls.filter(l => l.LineKind !== "Text").length) out.push("there are no priced lines");
+  ls.forEach((l, n) => { if (l.LineKind !== "Text" && (l.UnitPriceEx === "" || l.UnitPriceEx == null)) out.push(`line ${n + 1} (${String(l.Description || "").slice(0, 40)}) has no price`); });
+  if (!i.BillTo) out.push("Bill to is blank"); if (!i.InvoiceDate) out.push("the date is blank");
+  const t = headTotals(ls, signOf(i));
+  if (!out.length && Math.abs(t.TotalInc - num(i.TotalInc)) > 0.004) out.push("the lines don't add up to the saved total — click Rebuild lines, or change and save them");
+  if (isCN(i)){ const o = invByNo(i.AppliesToInvoice), left = o ? r2(Math.abs(num(o.TotalInc)) - creditedInc(o.Title)) : null;
+    if (t.TotalInc >= 0) out.push("a credit note needs an amount"); else if (left != null && -t.TotalInc > left + 0.004) out.push(`it's more than the ${k2(left)} left on invoice ${o.Title}`); }
+  else if (t.TotalInc < 0) out.push("the total is negative");
+  return out;
+}
+function viewInvoice(no){
+  if (!DEMO && !S.invRead.has(no)){
+    if (!invByNo(no) || isHubInv(invByNo(no))){
+      needInvoice(no).then(async () => { const i = invByNo(no); if (i && INV_OPEN.includes(invStatus(i)) && i.JobNo) await freshJob(i.JobNo); if (S.route === "invoices" && S.param === no) render(); })
+        .catch(e => { $("#main").innerHTML = `<div class="banner err">Couldn't read invoice ${esc(no)}: ${esc(e.message)}</div>`; });
+      return `<div class="empty">Loading ${esc(no)}…</div>`; }
+  }
+  const i = invByNo(no); if (!i) return notFound("Invoice", no, "#/invoices", "Invoicing");
+  const st = invStatus(i), hub = isHubInv(i), draft = hub && st === "Draft", cn = isCN(i), approver = canApprove();
+  const IE = draft ? (S.ie[no] ||= { lines: invLines(no).map(l => ({ ...l })), removed: [], dirty: false }) : null, ls = draft ? IE.lines : invLines(no), pays = invPays(no), j = i.JobNo ? jobByNo(i.JobNo) : null;
+  const b = (act, label, primary) => `<button class="btn ${primary ? "primary" : ""}" data-iact="${act}">${label}</button>`;
+  const pdf = b("pdf", "Print / PDF"), live = INV_LIVE.includes(st) || st === "Paid", canVoid = st === "Approved" && approver && !pays.length && i.MyobStatus !== "Posted" && !cn;
+  const actions = !hub ? [b("credit", "Credit note")]
+    : draft ? [b("edit","Edit details"), pdf, b("void","Void"), approver ? b("approve","Approve",1) : b("submit","Submit for approval",1)]
+    : st === "Awaiting approval" ? [pdf, b("redraft","Back to draft"), b("void","Void"), ...(approver ? [b("approve","Approve",1)] : [])]
+    : live ? [pdf, ...(canVoid ? [b("void","Void")] : []), ...(cn ? [] : [b("credit","Credit note")]), ...(i.MyobStatus !== "Posted" && !isTestInv(i) ? [b("myob","Entered in MYOB")] : []), ...(st === "Approved" ? [b("sent","Mark as sent"), b("email","Email", 1)] : [b("email","Email again"), ...(!cn && num(i.BalanceDue) > 0.004 ? [b("pay","Record payment",1)] : [])])]
+    : [pdf];
+  const drift = INV_OPEN.includes(st) && hub ? invDrift(i, ls) : null, dt = drift && driftText(drift), missing = [!setting("CompanyTIN", "") && "TIN", !setting("InvoiceBankDetails", "") && "bank details"].filter(Boolean);
+  const credits = (D.inv || []).filter(c => isCN(c) && c.AppliesToInvoice === no), min = draft ? ls.map(l => ({ l, r:(D.rates || []).find(r => r.Title === l.Description) })).filter(x => x.l.LineKind === "Labour" && x.r && num(x.r.MinChargeHours) > num(x.l.Qty)) : [];
+  return `
+  <div class="crumbs"><a href="#/invoices">Invoicing</a> › ${invKind(i)} ${esc(no)}</div>
+  <div class="bar"><h2>${invKind(i)} ${esc(no)}</h2>${hub ? invPill(i) : `<span class="pill p-grey">TSM</span>`}<span class="count">${esc(i.CustomerName || "")}</span><span class="grow"></span>${S.invKit === false ? "" : actions.join("")}</div>
+  ${invKitBanner()}
+  ${!hub ? `<div class="banner">Imported from TSM. Its lines stayed in TSM and its payments are in MYOB.</div>` : ""}
+  ${draft && IE.dirty ? `<div class="banner">These lines have unsaved changes — click <b>Save lines</b> below.</div>` : ""}
+  ${dt ? `<div class="banner">Check this against job ${esc(i.JobNo)}: ${dt}.${draft ? ` <button class="btn sm" data-iact="rebuild">Rebuild lines from the job</button>` : ""}</div>` : ""}
+  ${min.length ? `<div class="banner">Minimum charge: ${min.map(x => `${esc(x.l.Description)} is ${esc(x.r.MinChargeHours)} h, this line is ${esc(x.l.Qty)} h`).join("; ")}.</div>` : ""}
+  ${st === "Awaiting approval" && !approver ? `<div class="banner">Waiting for ${invApprovers().length ? esc(setting("InvoiceApprovers").split(/\r?\n/).filter(x => x.trim()).join(" or ")) : "an Admin"} to approve it.</div>` : ""}
+  ${hub && missing.length && st !== "Void" ? `<div class="banner">Your ${missing.join(" and ")} will be missing from the printed invoice — an Admin can add ${missing.length > 1 ? "them" : missing[0] === "TIN" ? "it" : "them"} in Settings → Company &amp; quotes.</div>` : ""}
+  ${st === "Void" ? `<div class="banner err">Void${i.VoidReason ? ": " + esc(i.VoidReason) : ""}</div>` : ""}
+  <div class="grid two">
+    <div class="card"><h3>Details</h3><dl class="kv">
+      ${cn ? `<dt>Credits</dt><dd>invoice <a href="#/invoices/${encodeURIComponent(i.AppliesToInvoice || "")}">${esc(i.AppliesToInvoice || "")}</a></dd>` : `<dt>Type</dt><dd>${esc(i.InvoiceType || "")}</dd>`}
+      <dt>Date</dt><dd>${fmtDate(i.InvoiceDate)}</dd>${cn ? "" : `<dt>Due</dt><dd>${fmtDate(i.DueDate) || "—"}${invLate(i) ? ` <span class="pill p-crit">overdue</span>` : ""}</dd>`}
+      <dt>Job</dt><dd>${i.JobNo ? `<a href="#/jobs/${encodeURIComponent(i.JobNo)}/invoice">${esc(i.JobNo)}</a>` : "—"}${i.QuoteNo ? ` · quote <a href="#/quotes/${encodeURIComponent(i.QuoteNo)}">${esc(i.QuoteNo)}</a>` : ""}</dd>
+      <dt>Order no.</dt><dd>${esc(i.CustomerOrderNo || "—")}</dd>${i.JobSheetNo ? `<dt>Job sheet</dt><dd>${esc(i.JobSheetNo)}</dd>` : ""}<dt>Contact</dt><dd>${esc(i.ContactName || "—")}</dd>
+      ${hub ? `<dt>Prints as</dt><dd>${i.Layout === "Itemised" ? "Itemised — every line and price" : "Summary — work performed and one total"}</dd><dt>Prepared by</dt><dd>${esc(i.PreparedBy || "—")}${i.Branch ? " · " + esc(i.Branch) : ""}</dd>` : ""}
+      ${i.ApprovedBy ? `<dt>Approved by</dt><dd>${esc(i.ApprovedBy)} · ${fmtDate(i.ApprovedDate)}</dd>` : ""}${i.SentDate ? `<dt>Sent</dt><dd>${fmtDate(i.SentDate)}</dd>` : ""}
+      <dt>MYOB</dt><dd>${i.MyobNumber ? esc(i.MyobNumber) + (i.EnteredInMyobDate ? ` · entered ${fmtDate(i.EnteredInMyobDate)}` : "") : `<span class="count">not entered yet</span>`}</dd></dl></div>
+    <div class="card"><h3>Bill to</h3><div>${lines(i.BillTo || i.CustomerName) || "—"}</div>${i.SiteName || i.SiteAddress ? `<h3 style="margin-top:16px">Site</h3><div>${[esc(i.SiteName || ""), lines(i.SiteAddress)].filter(Boolean).join("<br>")}</div>` : ""}
+      ${i.Notes ? `<h3 style="margin-top:16px">Internal notes</h3><div class="count">${lines(i.Notes)}</div>` : ""}</div>
+  </div>
+  ${hub ? `<div class="card" style="margin-top:14px"><h3>Work performed</h3><div>${lines(i.WorkPerformed) || `<span class="count">blank — add it with Edit details</span>`}</div></div>
+  <div class="bar" style="margin-top:22px"><h2>Lines</h2><span class="grow"></span>${draft ? `${["Labour","Materials","Fee","Text"].map(k => `<button class="btn" data-addil="${k}">+ ${k}</button>`).join("")}${cn ? "" : `<button class="btn" data-iact="rebuild">Rebuild lines</button>`}` : `<span class="count">Lines are locked${st === "Awaiting approval" ? " — use Back to draft to change them" : ""}.</span>`}</div>
+  ${draft ? `<div class="tablewrap"><table class="qlines" id="ilines"><thead><tr><th>Type</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price ex GST</th><th>Tax</th><th>Amount</th><th></th></tr></thead><tbody>${invLinesBody(ls)}</tbody></table></div>
+      <div id="itot">${invTotalsHtml(ls, i)}</div>
+      <div class="bar" style="justify-content:flex-end;margin-top:12px"><span class="count" id="iDirty">${IE.dirty ? "Unsaved changes" : ""}</span><button class="btn" id="iDiscard" ${IE.dirty ? "" : "disabled"}>Discard changes</button><button class="btn primary" id="iSave" ${IE.dirty ? "" : "disabled"}>Save lines</button></div>`
+    : `<div class="tablewrap"><table><thead><tr><th>Type</th><th>Description</th><th>Qty</th><th>Unit</th><th>Unit price ex GST</th><th>Tax</th><th>Amount</th></tr></thead><tbody>
+      ${ls.map(l => l.LineKind === "Text" ? `<tr class="txt"><td></td><td colspan="6"><b>${lines(l.Description)}</b></td></tr>` : `<tr><td>${esc(l.LineKind || "")}</td><td>${lines(l.Description)}</td><td class="mono">${esc(l.Qty ?? "")}</td><td>${esc(l.Unit || "")}</td><td class="mono">${l.UnitPriceEx == null ? `<span class="flag">no price</span>` : k2s(l.UnitPriceEx)}</td><td>${esc(l.TaxCode || "GST")}</td><td class="mono">${k2s(lineAmount(l))}</td></tr>`).join("")}
+      </tbody></table></div>${invTotalsHtml(ls, i)}`}` : `<div class="qtotals" style="margin-left:0"><div class="g"><span>Total (inc GST)</span><span class="mono">${k2s(i.TotalInc)}</span></div></div>`}
+  ${hub && live && !cn ? `<div class="bar" style="margin-top:22px"><h2>Payments</h2><span class="count">${k2(i.AmountPaid)} received · <b>${k2(i.BalanceDue)}</b> due</span></div>
+  <div class="tablewrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Recorded by</th><th></th></tr></thead><tbody>${pays.map(p => `<tr><td class="mono">${fmtDate(p.PaymentDate)}</td><td class="mono">${k2s(p.Amount)}</td><td>${esc(p.Method || "")}</td><td>${esc(p.Reference || "")}</td><td>${esc(p.RecordedBy || "")}</td>
+    <td>${num(p.Amount) > 0 && p.Method !== "Credit note" && !pays.some(x => x.Reference === `Reversal of ${p.Title}`) ? `<button class="btn sm" data-revpay="${esc(p.id)}">Reverse</button>` : ""}</td></tr>`).join("")}</tbody></table>${pays.length ? "" : `<div class="empty">No payments recorded yet</div>`}</div>` : ""}
+  ${credits.length ? `<p class="count" style="margin-top:14px">Credit notes: ${credits.map(c => `<a href="#/invoices/${encodeURIComponent(c.Title)}">${esc(c.Title)}</a> (${esc(invStatus(c))}, ${k2s(c.TotalInc)})`).join(", ")}</p>` : ""}`;
+}
+function invLineRow(l, n){
+  const kinds = ["Labour","Materials","Fee","Text"]; if (l.LineKind && !kinds.includes(l.LineKind)) kinds.push(l.LineKind);
+  const kind = `<select data-f="LineKind" aria-label="Line type">${kinds.map(k => `<option ${k === l.LineKind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
+  if (l.LineKind === "Text") return `<tr data-i="${n}" class="txt"><td>${kind}</td><td colspan="5"><input data-f="Description" value="${esc(l.Description || "")}" placeholder="Heading or note"></td><td></td><td>${rowBtns(n)}</td></tr>`;
+  return `<tr data-i="${n}"><td>${kind}</td>
+    <td><input data-f="Description" value="${esc(l.Description || "")}" aria-label="Description"${l.LineKind === "Materials" && D.prod?.length ? ` list="${productList()}" autocomplete="off"` : ""}></td>
+    <td><input data-f="Qty" type="number" step="any" min="0" value="${esc(l.Qty ?? "")}" class="num" aria-label="Quantity"></td><td><input data-f="Unit" value="${esc(l.Unit || "")}" class="unit" aria-label="Unit"></td>
+    <td><input data-f="UnitPriceEx" type="number" step="any" value="${esc(l.UnitPriceEx ?? "")}" class="num" placeholder="price?" aria-label="Unit price ex GST"></td>
+    <td><select data-f="TaxCode" aria-label="Tax">${["GST","FRE"].map(t => `<option ${t === (l.TaxCode || "GST") ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+    <td class="mono lt">${k2s(lineAmount(l))}</td><td>${rowBtns(n)}</td></tr>`;
+}
+const invLinesBody = ls => ls.length ? ls.map(invLineRow).join("") : `<tr class="emptyrow"><td colspan="8"><div class="empty">No lines yet — add them with the buttons above, or click Rebuild lines</div></td></tr>`;
+// Open drafts are worked out from the lines; once approved the saved totals are what was issued
+function invTotalsHtml(ls, i){
+  const open = INV_OPEN.includes(invStatus(i)), t = open ? totalsOf(ls) : { sub:Math.abs(num(i.SubtotalEx)), gst:Math.abs(num(i.GST)), inc:Math.abs(num(i.TotalInc)) };
+  if (open && totalsOf(ls).inc < 0) Object.assign(t, totalsOf(ls));
+  return `<div class="qtotals"><div><span>${isCN(i) ? "Credit" : "Subtotal"} (ex GST)</span><span class="mono">${k2s(t.sub)}</span></div><div><span>GST</span><span class="mono">${k2s(t.gst)}</span></div>
+    <div class="g"><span>Total ${isCN(i) ? "credit " : ""}(inc GST)</span><span class="mono">${k2s(t.inc)}</span></div></div>`;
+}
+function invRefresh(no){
+  const IE = S.ie[no], tb = $("#ilines tbody"); if (!tb) return render();
+  tb.innerHTML = invLinesBody(IE.lines); $("#itot").innerHTML = invTotalsHtml(IE.lines, invByNo(no)); invDirty(no);
+}
+function invDirty(no){ S.ie[no].dirty = true; if ($("#iDirty")) { $("#iDirty").textContent = "Unsaved changes"; $("#iSave").disabled = false; $("#iDiscard").disabled = false; } }
+function bindInvoices(){
+  document.querySelectorAll("[data-newinv]").forEach(b => b.onclick = () => openNewInvoice(b.dataset.newinv).catch(e => toast(e.message)));
+  document.querySelectorAll("[data-openinv]").forEach(b => b.onclick = () => go("invoices", b.dataset.openinv));
+  if (S.route !== "invoices") return;
+  document.querySelectorAll("td.nogo").forEach(td => { td.onclick = e => e.stopPropagation(); td.onkeydown = e => e.stopPropagation(); });
+  document.querySelectorAll("[data-ivf]").forEach(b => { const fn = () => { S.ivf.status = b.dataset.ivf; render(); }; b.onclick = fn; b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }; });
+  document.querySelectorAll("[data-myob]").forEach(b => b.onclick = () => openMyobNo(invByNo(b.dataset.myob)));
+  const iq = $("#ivq"); if (iq) iq.oninput = () => { S.ivf.q = iq.value; const pos = iq.selectionStart; render(); const n = $("#ivq"); n.focus(); n.setSelectionRange(pos, pos); };
+  if ($("#invForJob")) $("#invForJob").onclick = openPickJob;
+  const i = invByNo(S.param); if (!i) return;
+  const no = i.Title, IE = S.ie[no];
+  document.querySelectorAll("[data-iact]").forEach(b => b.onclick = async () => { b.disabled = true; try { await invAction(invByNo(no), b.dataset.iact); } catch(e){ console.error(e); toast(isForbidden(e) ? INV_NO_PERMISSION : e.message); } finally { b.disabled = false; } });
+  document.querySelectorAll("[data-revpay]").forEach(b => b.onclick = () => openReverse(i, D.pay.find(p => String(p.id) === b.dataset.revpay)));
+  document.querySelectorAll("[data-addil]").forEach(b => b.onclick = () => { const k = b.dataset.addil; IE.lines.push({ LineKind:k, TaxCode:"GST", ...(k === "Text" ? {} : { Qty:1, Unit: k === "Labour" ? "hr" : "each" }) }); invRefresh(no); $("#ilines tbody tr:last-child [data-f=Description]")?.focus(); });
+  const tbl = $("#ilines"); if (!tbl || !IE) return;
+  tbl.oninput = e => {
+    const el = e.target, tr = el.closest("tr[data-i]"), k = el.dataset.f; if (!tr || !k) return;
+    const l = IE.lines[+tr.dataset.i]; l[k] = el.value; invDirty(no);
+    if (k === "LineKind") return invRefresh(no);
+    if (k === "Description" && l.LineKind === "Materials"){ const pr = findProduct(el.value); if (pr){ l.Description = pr.Title; l.Unit = pr.Unit || l.Unit || "each"; const s = prodSell(pr); if (s !== "") l.UnitPriceEx = s; return invRefresh(no); } }
+    const lt = tr.querySelector(".lt"); if (lt) lt.textContent = k2s(lineAmount(l));
+    $("#itot").innerHTML = invTotalsHtml(IE.lines, i);
+  };
+  tbl.onclick = e => {
+    const rm = e.target.closest("[data-rm]"), mv = e.target.closest("[data-mv]");
+    if (rm){ const [l] = IE.lines.splice(+rm.dataset.rm, 1); if (l.id) IE.removed.push(l.id); invRefresh(no); }
+    if (mv){ const [a, d] = mv.dataset.mv.split("|").map(Number), k = a + d; if (k < 0 || k >= IE.lines.length) return; [IE.lines[a], IE.lines[k]] = [IE.lines[k], IE.lines[a]]; invRefresh(no); }
+  };
+  $("#iDiscard").onclick = () => { delete S.ie[no]; render(); toast("Changes discarded"); };
+  $("#iSave").onclick = () => saveInvLines(invByNo(no));
+}
+function openPickJob(){
+  const f = jobFacts();
+  openDialog({ cls:"f-inv", kind:"Invoicing · New", title:"Invoice a job", save:"Next",
+    body:`<fieldset><legend>Job</legend><div class="fg"><label class="fld w2"><span class="req">Job no.</span><input name="job" required list="dl_invjobs" autocomplete="off"></label></div></fieldset>
+      <datalist id="dl_invjobs">${D.jobs.filter(j => !["Invoiced","Cancelled"].includes(jobState(j, f))).sort((a, b) => String(b.Title).localeCompare(String(a.Title), undefined, { numeric:true })).slice(0, 800).map(j => `<option value="${esc(j.Title)}" label="${esc([j.CustomerName, j.SiteName].filter(Boolean).join(" · "))}">`).join("")}</datalist>
+      <p class="count">For a deposit, a progress invoice, or a job that isn't signed off yet.</p>`,
+    onSubmit: async () => { const no = val("job"); if (!jobByNo(no)) return toast(`There's no job ${no}`); $("#dlg").close(); await openNewInvoice(no); } });
+}
+// Save the line editor: changed lines updated, new ones added, removed ones deleted, totals stored on the invoice
+async function saveInvLines(i){
+  const no = i.Title, IE = S.ie[no], sign = signOf(i), LIST = CONFIG.LISTS.iline;
+  const bad = IE.lines.findIndex(l => !String(l.Description || "").trim() || (l.LineKind !== "Text" && (l.Qty === "" || l.Qty == null)));
+  if (bad >= 0){ toast(`Line ${bad + 1} needs a description${IE.lines[bad].LineKind === "Text" ? "" : " and a quantity"}`); return false; }
+  const same = (a, b) => (a ?? "") === (b ?? "") || (typeof b === "number" && num(a) === b && a !== "" && a != null);
+  if ($("#iSave")) $("#iSave").disabled = true;
+  try {
+    await freshRow("inv", i); if (invStatus(i) !== "Draft"){ delete S.ie[no]; render(); throw new Error(`${no} is now ${invStatus(i).toLowerCase()}, so its lines can't be changed`); }
+    while (IE.removed.length){ const id = IE.removed[0]; if (!DEMO) await graph(`/sites/${siteId}/lists/${LIST}/items/${id}`, { method:"DELETE" }); IE.removed.shift(); D.iline = D.iline.filter(x => x.id !== id); }
+    for (const [n, l] of IE.lines.entries()){
+      const f = lineFields(no, l, n + 1, sign), orig = l.id ? D.iline.find(x => x.id === l.id) : null;
+      if (orig && Object.keys(f).every(k => same(orig[k], f[k]))) continue;
+      const row = await saveRow("iline", orig, f); l.id = row.id;
+    }
+    await saveRow("inv", i, headTotals(IE.lines, sign)); delete S.ie[no]; render(); toast(`Saved ${no} — ${k2s(i.TotalInc)} inc GST`); return true;
+  } catch(e){ console.error(e); toast(isForbidden(e) ? INV_NO_PERMISSION : "Save stopped: " + e.message); if ($("#iSave")) $("#iSave").disabled = false; return false; }
+}
+async function setInv(i, f, msg){ await saveRow("inv", i, f); render(); toast(msg); }
+
+/* ---------------- actions ---------------- */
+async function invAction(i, act){
+  const no = i.Title;
+  if (["pdf","approve","submit","email"].includes(act) && S.ie[no]?.dirty) return toast("Save the lines first");
+  if (act === "pdf") return openInvPdf(i);
+  if (act === "edit") return openInvDetails(i);
+  if (act === "rebuild") return openRebuild(i);
+  if (act === "submit"){ const p = invProblems(i, invLines(no)); if (p.length) return toast(`Not ready: ${p[0]}`); await freshRow("inv", i); if (invStatus(i) !== "Draft") return render(); delete S.ie[no]; return setInv(i, { InvoiceStatus:"Awaiting approval" }, `${no} is waiting for approval`); }
+  if (act === "redraft"){ await freshRow("inv", i); if (invStatus(i) !== "Awaiting approval") return render(); return setInv(i, { InvoiceStatus:"Draft" }, `${no} is back in draft`); }
+  if (act === "approve") return openApprove(i);
+  if (act === "void") return openVoid(i);
+  if (act === "credit"){ if (!(await checkInvKit())) return toast("The invoice lists need setup kit v2.9 first"); const left = r2(Math.abs(num(i.TotalInc)) - creditedInc(no)); if (left <= 0.004) return toast(`${no} has already been credited in full`); const c = await createCredit(i); return go("invoices", c.Title); }
+  if (act === "sent") return setInv(i, { InvoiceStatus: invStatus(i) === "Approved" ? "Sent" : invStatus(i), SentDate:TODAY }, `${no} marked as sent`);
+  if (act === "email") return openInvEmail(i);
+  if (act === "pay") return openPayment(i);
+  if (act === "myob") return openMyobNo(i);
+}
+function openInvDetails(i){
+  openDialog({ cls:"f-inv", kind:"Invoicing · Details", title:`${invKind(i)} ${i.Title}`,
+    body: formBody([["Invoice", [["InvoiceDate","Date","date",{req:1}], ...(isCN(i) ? [] : [["DueDate","Due date","date"]]), ["Layout","Prints as","select",{opts:[["Summary","Summary — work performed and one total"],["Itemised","Itemised — every line and price"]],req:1}], ["CustomerOrderNo","Customer order no.","text"], ["ContactName","Contact","text"], ["JobSheetNo","Job sheet no.","text"]]],
+      ["Customer", [["BillTo","Bill to (name and address)","textarea",{w:3,req:1}], ["SiteName","Site","text",{w:2}], ["SiteAddress","Site address","textarea",{w:3}]]],
+      ["Work", [["WorkPerformed","Work performed (printed)","textarea",{w:3}], ["Notes","Internal notes (not printed)","textarea",{w:3}]]]], i),
+    onSubmit: async () => { const f = readForm(); if (f.DueDate && f.DueDate < f.InvoiceDate) return toast("The due date can't be before the invoice date");
+      await freshRow("inv", i); if (invStatus(i) !== "Draft"){ $("#dlg").close(); render(); return toast(`${i.Title} is now ${invStatus(i).toLowerCase()}`); }
+      await setInv(i, f, `Saved ${i.Title}`); $("#dlg").close(); } });
+  const wp = $("#dlgBody [name=WorkPerformed]"); if (wp) wp.style.minHeight = "170px";
+}
+function openRebuild(i){
+  const j = jobByNo(i.JobNo); if (!j) return toast("This invoice's job isn't loaded");
+  if (i.InvoiceType !== "Final") return toast("Only a final invoice is built from the job — edit the line instead");
+  openDialog({ cls:"f-inv", kind:"Invoicing · Rebuild", title:`Rebuild the lines of ${i.Title}`, save:"Rebuild", body:`<p>This replaces all the lines with what job ${esc(j.Title)} says now. Any prices or wording you changed here are lost.</p>`,
+    onSubmit: async () => {
+      await needInvoice(i.Title, true); await freshJob(j.Title); i = invByNo(i.Title); if (invStatus(i) !== "Draft") throw new Error("It's no longer a draft");
+      const ls = buildInvLines(j, "Final", 0, i.Title); if (!ls.length) throw new Error("There's no billable time or materials on this job");
+      for (const l of invLines(i.Title)) await deleteRow("iline", l);
+      await addInvLines(i.Title, ls, 1); await saveRow("inv", i, headTotals(ls, 1)); delete S.ie[i.Title]; $("#dlg").close(); render(); toast(`Lines rebuilt — ${k2s(i.TotalInc)} inc GST`);
+    } });
+}
+function openApprove(i){
+  const no = i.Title, ls = invLines(no), p = invProblems(i, ls); if (p.length) return toast(`Can't approve yet: ${p[0]}`);
+  const d = invDrift(i, ls), dt = d && driftText(d), j = jobByNo(i.JobNo), o = isCN(i) ? invByNo(i.AppliesToInvoice) : null;
+  const full = o && isHubInv(o) && o.InvoiceType === "Final" && Math.abs(Math.abs(num(i.TotalInc)) - num(o.TotalInc)) < 0.005;
+  openDialog({ cls:"f-inv", kind:"Invoicing · Approve", title:`Approve ${no} for ${k2(Math.abs(num(i.TotalInc)))} inc GST?`, save:"Approve",
+    body:`<dl class="kv"><dt>Customer</dt><dd>${esc(i.CustomerName || "")}</dd><dt>${isCN(i) ? "Credits" : "Job"}</dt><dd>${esc(isCN(i) ? "invoice " + i.AppliesToInvoice : i.JobNo || "—")}</dd><dt>Order no.</dt><dd>${esc(i.CustomerOrderNo || "none")}</dd></dl>
+      ${dt ? `<div class="banner" style="margin-top:12px">${dt}. Anything not on this invoice stays unbilled.</div>` : ""}
+      <p class="count" style="margin-top:12px">${esc(me())} prints as "Authorised by". After this the invoice can't be edited${i.InvoiceType === "Final" ? `, and job ${esc(i.JobNo || "")} becomes Invoiced` : ""}.</p>
+      ${full && j ? `<label class="fld w3 chk"><span><input type="checkbox" id="relJob"> Let job ${esc(j.Title)} be invoiced again (this credits the whole invoice)</span></label>` : ""}`,
+    onSubmit: async () => { await approveInvoice(no, !!$("#relJob")?.checked); $("#dlg").close(); render(); toast(`${no} approved`); } });
+}
+// The invoice itself is updated last. If anything stops part-way it is still a draft, and approving again carries on from there.
+async function approveInvoice(no, release){
+  if (!canApprove()) throw new Error("You're not one of the invoice approvers");
+  await needInvoice(no, true); await freshJob(invByNo(no).JobNo);
+  const i = await freshRow("inv", invByNo(no)), ls = invLines(no), j = i.JobNo ? jobByNo(i.JobNo) : null;
+  if (!INV_OPEN.includes(invStatus(i))) throw new Error(`${no} is already ${invStatus(i).toLowerCase()}`);
+  const p = invProblems(i, ls); if (p.length) throw new Error(`Can't approve yet: ${p[0]}`);
+  const done = { InvoiceStatus:"Approved", ApprovedBy: me(), ApprovedDate:TODAY, MyobStatus:"Awaiting MYOB" };
+  if (isCN(i)){
+    const o = invByNo(i.AppliesToInvoice), total = Math.abs(num(i.TotalInc)); let used = 0;
+    if (o && isHubInv(o)){
+      await needInvoice(o.Title, true); await freshRow("inv", o);
+      const had = invPays(o.Title).find(x => x.Method === "Credit note" && x.Reference === no);
+      used = had ? num(had.Amount) : r2(Math.min(total, Math.max(0, num(o.BalanceDue))));
+      if (!had && used > 0) await saveRow("pay", null, { Title:`CR-${no}`, InvoiceNo:o.Title, PaymentDate:TODAY, Amount:used, Method:"Credit note", Reference:no, PaymentSource:"Hub", RecordedBy: me() });
+      await recalcPaid(o);
+      if (release && j) await releaseJob(o.Title, j);
+    }
+    await saveRow("inv", i, { ...done, AmountPaid: used ? -used : 0, BalanceDue: r2(used - total) }); return;
+  }
+  if (i.InvoiceType === "Final" && j){
+    if (j.JobStatus === "Invoiced" && j.InvoiceNo && j.InvoiceNo !== no) throw new Error(`Job ${j.Title} has already been invoiced on ${j.InvoiceNo}`);
+    const b = billable(j, no); let rows;
+    if (j.BillingBasis === "Fixed price (quoted)") rows = [...b.time.map(r => ["time", r]), ...b.mat.map(r => ["mat", r])];
+    else rows = lineRefs(ls).map(r => { const row = refRow(j, r);
+      if (!row || (row.InvoiceNo && row.InvoiceNo !== no)) throw new Error(`A ${r.kind === "T" ? "time entry" : "material"} on this invoice ${row ? `is already on ${row.InvoiceNo}` : "has been removed from the job"} — go back to draft and rebuild the lines`);
+      return [r.kind === "T" ? "time" : "mat", row]; });
+    const todo = rows.filter(([, r]) => r.InvoiceNo !== no);
+    for (const [n, [k, r]] of todo.entries()){ if (todo.length > 5 && n % 5 === 0) toast(`Locking time and materials… ${n} of ${todo.length}`); await saveRow(k, r, { InvoiceNo:no }); }
+    await saveRow("jobs", j, { JobStatus:"Invoiced", InvoiceNo:no, CompletedDate: j.CompletedDate || TODAY });
+  }
+  const zero = num(i.TotalInc) <= 0.004;
+  await saveRow("inv", i, { ...done, AmountPaid:0, BalanceDue:num(i.TotalInc), ...(zero ? { InvoiceStatus:"Paid", PaidDate:TODAY } : {}) });
+}
+// Unlock the time and materials an invoice covered, and put the job back to Completed
+async function releaseJob(no, j){
+  for (const [k, list] of [["time", D.time], ["mat", D.mat]]) for (const r of list.filter(r => r.InvoiceNo === no && r[JOBKEY[k]] === j.Title)) await saveRow(k, r, { InvoiceNo:null });
+  if (j.InvoiceNo === no) await saveRow("jobs", j, { JobStatus:"Completed", InvoiceNo:null });
+}
+function openVoid(i){
+  openDialog({ cls:"f-inv", kind:"Invoicing · Void", title:`Void ${i.Title}`, save:"Void it",
+    body:`<fieldset><legend>Why?</legend><div class="fg"><label class="fld w3"><span class="req">Reason</span><input name="why" required placeholder="e.g. wrong customer"></label></div></fieldset>
+      <p class="count">The number stays on the register and isn't used again. ${isCN(i) ? "" : "The job's time and materials can be invoiced again."}</p>`,
+    onSubmit: async () => {
+      const no = i.Title, why = val("why"); await needInvoice(no, true); await freshJob(i.JobNo); const x = await freshRow("inv", invByNo(no)), st = invStatus(x);
+      if (!(INV_OPEN.includes(st) || (st === "Approved" && canApprove() && !isCN(x) && !invPays(no).length && x.MyobStatus !== "Posted"))) throw new Error(`${no} can't be voided now — use a credit note`);
+      const j = jobByNo(x.JobNo); if (j && !isCN(x)) await releaseJob(no, j);
+      await saveRow("inv", x, { InvoiceStatus:"Void", VoidReason:`${why} (${me()}, ${fmtDate(TODAY)})`, BalanceDue:0, MyobStatus:"Not sent" }); delete S.ie[no]; $("#dlg").close(); render(); toast(`${no} is void`);
+    } });
+}
+function openMyobNo(i){
+  openDialog({ cls:"f-inv", kind:"Invoicing · MYOB", title:`${i.Title} entered in MYOB`,
+    body:`<fieldset><legend>MYOB</legend><div class="fg"><label class="fld w2"><span class="req">MYOB invoice no.</span><input name="mno" required value="${esc(i.MyobNumber || i.Title)}"></label><label class="fld"><span class="req">Date entered</span><input type="date" name="mdate" required value="${TODAY}"></label></div></fieldset>
+      <dl class="kv"><dt>Customer card</dt><dd class="mono">${esc(i.CustomerCode || "")}</dd><dt>Ex GST</dt><dd class="mono">${k2s(i.SubtotalEx)}</dd><dt>GST</dt><dd class="mono">${k2s(i.GST)}</dd><dt>Total</dt><dd class="mono">${k2s(i.TotalInc)}</dd></dl>`,
+    onSubmit: async () => { const n = val("mno"); await setInv(i, { MyobStatus:"Posted", MyobNumber:n, EnteredInMyobDate:val("mdate") }, `${i.Title} recorded as MYOB ${n}`); $("#dlg").close(); } });
+}
+
+/* ---------------- payments ---------------- */
+async function recalcPaid(i){
+  const paid = r2(invPays(i.Title).reduce((t, p) => t + num(p.Amount), 0)), bal = r2(num(i.TotalInc) - paid);
+  await saveRow("inv", i, { AmountPaid:paid, BalanceDue:bal, InvoiceStatus: bal <= 0.004 ? "Paid" : paid > 0.004 ? "Part paid" : i.SentDate ? "Sent" : "Approved", PaidDate: bal <= 0.004 ? (invPays(i.Title).slice(-1)[0]?.PaymentDate || TODAY) : null });
+}
+const payRef = (no, n) => `RCPT-${no}-${n}`;
+function openPayment(i){
+  const c = (D.customers || []).find(x => x.CustomerCode === i.CustomerCode), wh = c?.GSTWithheld === "Yes", had = invPays(i.Title).filter(p => p.Method === "GST withheld by customer").reduce((t, p) => t + num(p.Amount), 0), gst = wh ? Math.min(r2(Math.max(0, num(i.GST) - had)), num(i.BalanceDue)) : 0;
+  openDialog({ cls:"f-pay", kind:"Invoicing · Payment", title:`Payment on ${i.Title}`, save:"Record payment",
+    body:`<fieldset><legend>Payment</legend><div class="fg"><label class="fld"><span class="req">Date received</span><input type="date" name="pdate" required value="${TODAY}"></label>
+      <label class="fld"><span class="req">Amount received</span><input type="number" step="0.01" min="0" name="pamt" required value="${r2(num(i.BalanceDue) - gst)}"></label>
+      <label class="fld"><span class="req">Method</span><select name="pmeth" required>${["Bank transfer","Cheque","Cash","Card","Other"].map(m => `<option>${m}</option>`).join("")}</select></label>
+      <label class="fld w2"><span>Reference</span><input name="pref"></label>
+      <label class="fld"><span>GST withheld by the customer</span><input type="number" step="0.01" min="0" name="pgst" value="${gst || ""}"></label></div></fieldset>
+      <p class="count">${k2(i.BalanceDue)} is due.${wh ? ` ${esc(c.Title)} withholds GST and pays it to the IRC, so the GST part is recorded separately.` : " Use the GST box only when the customer keeps back the GST and pays it to the IRC (section 65A)."} Payments are recorded here for the Hub's unpaid list — they still need entering in MYOB.</p>`,
+    onSubmit: async () => {
+      const amt = r2(val("pamt")), g = r2(val("pgst")), no = i.Title; if (amt + g <= 0) return toast("Enter the amount received");
+      await needInvoice(no, true); await freshRow("inv", i); await recalcPaid(i);
+      if (amt + g > num(i.BalanceDue) + 0.004) return toast(`That's more than the ${k2(i.BalanceDue)} due`);
+      if (g > num(i.GST) + 0.004) return toast(`The GST on this invoice is only ${k2(i.GST)}`);
+      const base = { InvoiceNo:no, PaymentDate:val("pdate"), Reference:val("pref"), PaymentSource:"Hub", RecordedBy:me() }, meth = val("pmeth");
+      if (amt > 0) await saveRow("pay", null, { ...base, Title:payRef(no, invPays(no).length + 1), Amount:amt, Method:meth });
+      if (g > 0) await saveRow("pay", null, { ...base, Title:payRef(no, invPays(no).length + 1), Amount:g, Method:"GST withheld by customer" });
+      await recalcPaid(i); $("#dlg").close(); render(); toast(num(i.BalanceDue) <= 0.004 ? `${no} is paid in full` : `Recorded — ${k2(i.BalanceDue)} still due`);
+    } });
+}
+function openReverse(i, p){
+  if (!p) return;
+  openDialog({ cls:"f-pay", kind:"Invoicing · Payment", title:`Reverse ${k2(p.Amount)} on ${i.Title}`, save:"Reverse it", body:`<p>This adds a matching negative entry, so both stay on record. Use it for a payment entered by mistake or a bounced cheque.</p>`,
+    onSubmit: async () => { const no = i.Title; await needInvoice(no, true); await freshRow("inv", i);
+      if (!invPays(no).some(x => x.Reference === `Reversal of ${p.Title}`)) await saveRow("pay", null, { Title:payRef(no, invPays(no).length + 1), InvoiceNo:no, PaymentDate:TODAY, Amount:-num(p.Amount), Method:p.Method, Reference:`Reversal of ${p.Title}`, PaymentSource:"Hub", RecordedBy:me() });
+      await recalcPaid(i); $("#dlg").close(); render(); toast(`Payment reversed — ${k2(i.BalanceDue)} due`); } });
+}
+
+/* ---------------- PDF ----------------
+   Made of real text (jsPDF), not a picture of the page, so it can be searched and read by a customer's accounts system.
+   Laid out like MJE's TSM invoice.                                                                                    */
+let JPDF;
+const loadJsPdf = () => JPDF ||= new Promise((res, rej) => { const sc = document.createElement("script");
+  sc.src = "https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"; sc.onload = () => res(window.jspdf.jsPDF); sc.onerror = () => { JPDF = null; sc.remove(); rej(new Error("couldn't load the PDF maker — check the connection")); }; document.head.appendChild(sc); });
+// The PDF's built-in fonts cover Western characters only: swap the common others, and never print garbage
+const pdfText = v => String(v ?? "").replace(/\r/g, "").replace(/\t/g, "    ").replace(/[‐‑−]/g, "-").replace(/Ω|Ω/g, "ohm").replace(/[●▪·]/g, "•").replace(/[​-‍﻿]/g, "").replace(/[  ]/g, " ")
+  .replace(/[^\n\x20-\x7e\xa0-\xff–—‘’“”•…€™]/g, "?");
+async function brandLogo(){
+  if (brandLogo.c) return brandLogo.c;
+  const img = new Image(); img.src = BRAND.LOGO_FULL_URL; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+  return brandLogo.c = { data: c.toDataURL("image/jpeg", 0.95), r: c.width / c.height };
+}
+async function invoicePdf(i){
+  const JsPDF = await loadJsPdf(), doc = new JsPDF({ unit:"mm", format:"a4" }), L = 14, R = 196, BOT = 283, cn = isCN(i), st = invStatus(i), ls = invLines(i.Title);
+  const t = INV_OPEN.includes(st) ? totalsOf(ls) : { sub:Math.abs(num(i.SubtotalEx)), gst:Math.abs(num(i.GST)), inc:Math.abs(num(i.TotalInc)) }, kk = v => k2s(v).replace("K ", "K");
+  const font = (size, bold) => { doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); };
+  const put = (s, x, y, o) => doc.text(pdfText(s), x, y, o), wrap = (s, w) => doc.splitTextToSize(pdfText(s), w);
+  doc.setProperties({ title:`${invKind(i)} ${i.Title}`, author: setting("CompanyName", BRAND.COMPANY) });
+  let y = 0;
+  const mark = isTestInv(i) ? "TEST - NOT A TAX INVOICE" : st === "Void" ? "VOID" : INV_OPEN.includes(st) ? "DRAFT - NOT YET APPROVED" : "";
+  const stamp = () => { if (mark){ doc.setFillColor(190, 18, 60); doc.rect(0, 0, 210, 8, "F"); doc.setTextColor(255); font(10, 1); put(mark, 105, 5.5, { align:"center" }); doc.setTextColor(0); } };
+  const newPage = () => { doc.addPage(); stamp(); font(9, 1); put(`${cn ? "CREDIT NOTE" : "TAX INVOICE"} ${i.Title} (continued)`, L, 16); y = 24; };
+  const room = h => { if (y + h > BOT - 6) newPage(); };
+  stamp();
+  try { const g = await brandLogo(); let w = 46, h = w / g.r; if (h > 24){ h = 24; w = h * g.r; } doc.addImage(g.data, "JPEG", L, 12, w, h); } catch(e){ console.warn("No logo on the PDF", e.message); }
+  font(12, 1); put(setting("CompanyName", BRAND.COMPANY), R, 17, { align:"right" }); font(8.5);
+  const co = wrap(setting("CompanyDetails", ""), 85).filter(x => x.trim()).slice(0, 7); co.forEach((s, n) => put(s, R, 22 + n * 4, { align:"right" }));
+  y = Math.max(46, 24 + co.length * 4 + 6);
+  font(17, 1); put(`${cn ? "CREDIT NOTE" : "TAX INVOICE"} ${i.Title}`, L, y + 4); font(9, 1); if (setting("CompanyTIN", "")) put(`TIN No: ${setting("CompanyTIN")}`, L, y + 10);
+  const info = [["Cust No:", i.CustomerCode], ["Date:", fmtDate(i.InvoiceDate)], ...(cn ? [["For invoice:", i.AppliesToInvoice]] : [["Due:", fmtDate(i.DueDate)]]), ["Job Card:", i.JobNo], ["Order #:", i.CustomerOrderNo], ["Contact:", i.ContactName]].map(([a, b]) => [a, wrap(b || "", 50)]);
+  const ih = info.reduce((h, [, b]) => h + Math.max(1, b.length) * 4.5, 0) + 5; doc.setDrawColor(60); doc.roundedRect(116, y - 3, 80, ih, 2, 2);
+  let iy = y + 2.5; info.forEach(([a, b]) => { font(9); put(a, 119, iy); font(9, 1); b.forEach((s, n) => put(s, 142, iy + n * 4.5)); iy += Math.max(1, b.length) * 4.5; });
+  y = Math.max(y + ih + 4, y + 16);
+  const bill = wrap(i.BillTo || i.CustomerName, 82), site = [...(i.SiteName ? wrap(i.SiteName, 76) : []), ...(i.SiteAddress ? wrap(i.SiteAddress, 76) : [])];
+  font(9); put("Bill To:", L, y); if (site.length) put("Site Address:", 116, y); font(9.5, 1); bill.forEach((s, n) => put(s, L, y + 5.5 + n * 4.5)); site.forEach((s, n) => put(s, 116, y + 5.5 + n * 4.5));
+  y += 5.5 + Math.max(bill.length, site.length) * 4.5 + 7;
+  const refs = cn ? "" : [i.QuoteNo && `Quote ref: ${i.QuoteNo}`, i.CustomerOrderNo && `PO no.: ${i.CustomerOrderNo}`, i.JobSheetNo && `SJS no.: ${i.JobSheetNo}`].filter(Boolean).join("    ");
+  if (i.WorkPerformed || refs){ room(16); font(11, 1); put(cn ? "Reason" : "Work Performed", L, y); y += 5.5; font(9); if (refs){ put(refs, L, y); y += 6; } wrap(i.WorkPerformed || "", R - L).forEach(s => { room(4.4); font(9); put(s, L, y); y += 4.4; }); y += 4; }
+  if (i.Layout === "Itemised"){
+    const head = () => { doc.setFillColor(35, 31, 32); doc.rect(L, y - 4, R - L, 6.5, "F"); doc.setTextColor(255); font(8.5, 1); put("Description", L + 2, y); put("Qty", 134, y, { align:"right" }); put("Unit", 137, y); put("Unit price", 170, y, { align:"right" }); put("Amount", R - 2, y, { align:"right" }); doc.setTextColor(0); y += 7; };
+    room(20); head();
+    ls.forEach(l => { font(9, l.LineKind === "Text"); const d = wrap(`${l.Description || ""}${l.TaxCode === "FRE" ? " (GST-free)" : ""}`, l.LineKind === "Text" ? 176 : 104), h = d.length * 4.3 + 2.4;
+      if (y + h > BOT - 6){ newPage(); y += 2; head(); } font(9, l.LineKind === "Text"); d.forEach((s, n) => put(s, L + 2, y + n * 4.3));
+      if (l.LineKind !== "Text"){ put(String(l.Qty ?? ""), 134, y, { align:"right" }); put(String(l.Unit || "").slice(0, 10), 137, y); put(l.UnitPriceEx == null ? "" : kk(l.UnitPriceEx), 170, y, { align:"right" }); put(kk(lineAmount(l)), R - 2, y, { align:"right" }); }
+      y += h; doc.setDrawColor(215); doc.line(L, y - 3.4, R, y - 3.4); });
+    y += 3;
+  }
+  // foot of the last page: who authorised it, bank details, totals, ownership clause
+  const bank = cn ? [] : wrap(setting("InvoiceBankDetails", ""), 92).filter((x, n, a) => x.trim() || (n && n < a.length - 1)), own = cn ? [] : wrap(setting("InvoiceFooter", ""), 170).filter(x => x.trim());
+  const tot = cn ? [["Credit ex GST:", t.sub], ["GST:", t.gst], ["Total credit:", t.inc]] : [["Total:", t.sub], ["GST:", t.gst], ["Total Inc GST:", t.inc], ["Less Paid:", num(i.AmountPaid)], ["Amount Due:", INV_OPEN.includes(st) ? t.inc : num(i.BalanceDue)]];
+  const fh = Math.max((i.ApprovedBy ? 9 : 0) + bank.length * 4.2, tot.length * 5.6 + 5) + own.length * 3.8 + 8;
+  if (y + fh > BOT - 4) newPage();
+  let fy = BOT - 4 - fh; const ty = fy;
+  if (i.ApprovedBy){ font(9.5, 1); put("Authorised By:", L, fy + 3); font(9.5); put(i.ApprovedBy, L + 27, fy + 3); fy += 9; }
+  font(8.5, 1); bank.forEach((s, n) => put(s, L, fy + 3 + n * 4.2));
+  doc.setDrawColor(60); doc.roundedRect(124, ty - 2, 72, tot.length * 5.6 + 5, 2, 2);
+  tot.forEach(([a, v], n) => { const last = n === tot.length - 1, yy = ty + 3.5 + n * 5.6; font(9.5, last); put(a, 127, yy); put(kk(v), R - 3, yy, { align:"right" }); if (last) doc.line(127, yy - 4, R - 3, yy - 4); });
+  if (own.length){ font(8); own.forEach((s, n) => put(s, 105, BOT - 4 - (own.length - 1 - n) * 3.8, { align:"center" })); }
+  const pages = doc.getNumberOfPages(); for (let n = 1; n <= pages; n++){ doc.setPage(n); font(8); put(`${n} of ${pages}`, L, 290); if (cn || isTestInv(i)) continue; put("All amounts in Papua New Guinea kina (PGK)", R, 290, { align:"right" }); }
+  return doc;
+}
+const invFile = i => `${isCN(i) ? "Credit Note" : "Tax Invoice"} ${i.Title}.pdf`;
+async function openInvPdf(i){
+  const w = window.open("", "_blank");                  // opened on the click, so the browser doesn't block it
+  try { const doc = await invoicePdf(i); if (!w) return doc.save(invFile(i)); const u = URL.createObjectURL(doc.output("blob")); w.location.href = u; setTimeout(() => URL.revokeObjectURL(u), 120000); }
+  catch(e){ if (w) w.close(); throw e; }
+}
+function openInvEmail(i){
+  const box = setting("AccountsMailbox", "").trim(), c = (D.customers || []).find(x => x.CustomerCode === i.CustomerCode), co = setting("CompanyName", BRAND.COMPANY), test = isTestInv(i), cn = isCN(i), mine = account?.username || "";
+  const msg = `Dear Sir/Madam,\n\nPlease find attached our ${cn ? "credit note" : "tax invoice"} ${i.Title}${i.CustomerOrderNo ? ` for your order ${i.CustomerOrderNo}` : ""}${i.SiteName ? `, for work at ${i.SiteName}` : ""}, totalling ${k2(Math.abs(num(i.TotalInc)))} including GST.\n\n${cn ? `It credits our invoice ${i.AppliesToInvoice}.` : i.DueDate ? `Payment is due by ${fmtDate(i.DueDate)}. Please quote invoice ${i.Title} with your payment.` : `Please quote invoice ${i.Title} with your payment.`}\n\nKind regards,\n${S.me?.Title || account?.name || ""}\n${co}`;
+  openDialog({ cls:"f-inv", kind:"Invoicing · Email", title:`Email ${i.Title}`, save:"Send",
+    body:`<fieldset><legend>Email</legend><div class="fg"><label class="fld w3"><span>From</span><input readonly tabindex=-1 value="${esc(box || `${mine} — your own mailbox (set the shared accounts mailbox in Settings)`)}"></label>
+      <label class="fld w2"><span class="req">To (separate several with ;)</span><input name="to" required ${test ? "readonly" : ""} value="${esc(test ? mine : c?.Email || "")}"></label><label class="fld"><span>Cc</span><input name="cc" ${test ? "readonly" : ""}></label>
+      <label class="fld w3"><span class="req">Subject</span><input name="subject" required value="${esc(`${test ? "[TEST] " : ""}${cn ? "Credit note" : "Tax invoice"} ${i.Title} from ${co}`)}"></label>
+      <label class="fld w3"><span>Message</span><textarea name="body" style="min-height:190px">${esc(msg)}</textarea></label></div></fieldset><p class="count">${esc(invFile(i))} is attached.${test ? " This is a test invoice, so it only goes to you." : ""}</p>`,
+    onSubmit: async () => {
+      const split = v => v.split(/[;,]/).map(x => x.trim()).filter(Boolean), to = test ? [mine] : split(val("to")), cc = test ? [] : split(val("cc")), bad = [...to, ...cc].find(a => !EMAIL_RE.test(a));
+      if (bad) return toast(`"${bad}" doesn't look like an email address`);
+      toast("Making the PDF…"); const pdf = (await invoicePdf(i)).output("datauristring").split(",")[1];
+      const message = { subject:val("subject"), body:{ contentType:"HTML", content: esc($("#dlgBody [name=body]").value).replace(/\n/g, "<br>") }, toRecipients: to.map(a => ({ emailAddress:{ address:a } })), ccRecipients: cc.map(a => ({ emailAddress:{ address:a } })),
+        attachments:[{ "@odata.type":"#microsoft.graph.fileAttachment", name:invFile(i), contentType:"application/pdf", contentBytes:pdf }] };
+      if (!DEMO) await sendMail(message);
+      $("#dlg").close(); const again = invStatus(i) !== "Approved";
+      try { await setInv(i, { ...(again ? {} : { InvoiceStatus:"Sent" }), SentDate:TODAY }, `Emailed ${i.Title} to ${to.join(", ")}`); } catch(e){ console.error(e); toast(`Emailed ${i.Title}, but it couldn't be marked as sent — click Mark as sent`); }
+    } });
+}
+
+/* =====================================================================
    SETTINGS: company & quote defaults, labour rates
    ===================================================================== */
 const COMPANY_KEYS = [
   ["CompanyName","Company name (printed on quotes and invoices)","text",2], ["AccountsMailbox","Shared accounts mailbox — quotes and invoices are emailed from it","email",1],
-  ["CompanyDetails","Address, phone, email, TIN and bank details (printed under the name)","textarea",3],
+  ["CompanyDetails","Address, phone and email (printed under the name)","textarea",3],
+  ["CompanyTIN","TIN (printed on invoices)","text",1], ["InvoiceBankDetails","Bank accounts (printed at the foot of invoices)","textarea",3],
+  ["InvoiceFooter","Ownership clause printed at the foot of invoices, e.g. goods remain our property until paid for","textarea",3],
+  ["InvoiceApprovers","Who can approve invoices — staff names, one per line (blank = Admins only)","textarea",3],
   ["GSTRatePct","GST %","number",1], ["MaterialMarkupPct","Default material markup %","number",1], ["QuoteValidityDays","Quotes valid for (days)","number",1],
   ["QuoteFollowUpDays","Follow up sent quotes after (days)","number",1], ["PaymentTermsDays","Default payment terms (days)","number",1],
   ["LoadDays","Days of history screens and phones read (time, materials, notes, bookings, invoices — default 120)","number",1],
@@ -2684,7 +3308,9 @@ function companySettings(){
   const v = k => setting(k, ""), show = (k, d = "—") => v(k) ? esc(v(k)) : `<span class="count">${d}</span>`;
   return `<div class="bar" style="margin-top:22px"><h2>Company &amp; quotes</h2><span class="grow"></span>${isAdmin() ? `<button class="btn" id="editCompany">Edit</button>` : ""}</div>
   <div class="grid two">
-    <div class="card"><h3>Printed on quotes and invoices</h3><dl class="kv"><dt>Company</dt><dd>${show("CompanyName")}</dd><dt>Details</dt><dd>${v("CompanyDetails") ? lines(v("CompanyDetails")) : `<span class="count">not set — add address, TIN and bank details</span>`}</dd>
+    <div class="card"><h3>Printed on quotes and invoices</h3><dl class="kv"><dt>Company</dt><dd>${show("CompanyName")}</dd><dt>Details</dt><dd>${v("CompanyDetails") ? lines(v("CompanyDetails")) : `<span class="count">not set — add address, phone and email</span>`}</dd>
+      <dt>TIN</dt><dd>${show("CompanyTIN", "not set — needed on tax invoices")}</dd><dt>Bank details</dt><dd>${v("InvoiceBankDetails") ? lines(v("InvoiceBankDetails")) : `<span class="count">not set</span>`}</dd>
+      <dt>Invoice clause</dt><dd>${show("InvoiceFooter", "none")}</dd><dt>Invoice approvers</dt><dd>${v("InvoiceApprovers") ? lines(v("InvoiceApprovers")) : `<span class="count">Admins</span>`}</dd>
       <dt>Emailed from</dt><dd>${v("AccountsMailbox") ? esc(v("AccountsMailbox")) : `<span class="pill p-warn">not set</span> <span class="count">quotes go from each person's own mailbox</span>`}</dd>
       <dt>POs emailed from</dt><dd>${v("POMailbox") ? esc(v("POMailbox")) : `<span class="count">each person's own mailbox</span>`}</dd>
       <dt>PO delivery address</dt><dd>${poAddressKeys().filter(([k]) => v(k)).map(([k, l]) => `<span class="count">${esc(l.replace(/^.*— /, "").replace(/^Default.*/, "Default"))}:</span> ${esc(v(k).split(/\r?\n/)[0])}`).join("<br>") || `<span class="count">not set — the company name and first line of its details are used</span>`}</dd></dl></div>
@@ -2695,13 +3321,14 @@ function companySettings(){
 }
 // ---- Numbering (quote and job number formats, next number) and the pick lists
 function numberingSettings(){
-  const ex = k => numMake(numFormat(k), { quote:5813, job:22782, po:30773 }[k]);
+  const ex = k => numMake(numFormat(k), NUM_EX[k]);
   return `<div class="bar" style="margin-top:22px"><h2>Numbering &amp; lists</h2><span class="grow"></span>${isAdmin() ? `<button class="btn" id="editNumbering">Edit</button>` : ""}</div>
   <div class="grid two">
     <div class="card"><h3>Numbers</h3><dl class="kv">
       <dt>Quotes</dt><dd class="mono">${esc(numFormat("quote"))} <span class="count">e.g. ${esc(ex("quote"))} · options add A, B, C</span></dd>
       <dt>Jobs</dt><dd class="mono">${esc(numFormat("job"))} <span class="count">e.g. ${esc(ex("job"))}</span></dd>
       <dt>Purchase orders</dt><dd class="mono">${esc(numFormat("po"))} <span class="count">e.g. ${esc(ex("po"))}</span></dd>
+      <dt>Invoices</dt><dd class="mono">${esc(numFormat("inv"))} <span class="count">${/^TEST/i.test(numFormat("inv")) ? "test invoices — change at go-live" : `e.g. ${esc(ex("inv"))}`}</span></dd>
       <dt>Customers &amp; suppliers</dt><dd><span class="count">TSM / MYOB code typed in, or made from the name (ABLEC001)</span></dd></dl></div>
     <div class="card"><h3>Pick lists</h3><dl class="kv">${Object.entries(PICK_LISTS).map(([k, [l]]) => `<dt>${esc(l)}</dt><dd>${pickList(k).length ? esc(pickList(k).join(" · ")) : `<span class="count">none yet</span>`}</dd>`).join("")}</dl></div>
   </div>`;
@@ -2717,32 +3344,34 @@ async function saveSettings(pairs){
   }
   return n;
 }
+const NUM_KINDS = ["quote","job","po","inv"], NUM_EX = { quote:5813, job:22782, po:30773, inv:29300 };
 async function openNumbering(){
   const cur = {};
-  for (const k of ["quote","job","po"]){ const fmt = numFormat(k); try { cur[k] = await readCounter(numCounter(fmt, k)); } catch { cur[k] = null; } }
+  for (const k of NUM_KINDS){ const fmt = numFormat(k); try { cur[k] = await readCounter(numCounter(fmt, k)); } catch { cur[k] = null; } }
   const nf = (k, label) => `<label class="fld"><span class="req">${label} format</span><input name="fmt_${k}" required value="${esc(numFormat(k))}"></label>
     <label class="fld"><span>Next ${k === "po" ? "PO" : label.toLowerCase().replace(/s$/, "")} number</span><input type="number" min="1" step="1" name="next_${k}" placeholder="${cur[k] != null ? cur[k] + 1 : "after the highest in use"}"></label>
     <div class="fld"><span>Example</span><b class="mono" id="ex_${k}"></b></div>`;
   openDialog({ kind:"Settings · Numbering & lists", title:"Numbering & pick lists",
-    body:`<fieldset><legend>Numbers</legend><div class="fg">${nf("quote", "Quotes")}${nf("job", "Jobs")}${nf("po", "POs")}</div>
-      <p class="count"><b>{n}</b> is the running number, <b>{n:3}</b> pads it to 3 digits, <b>{yyyy}</b> is the year (a new count each year). ${esc(BRAND.SHORT)}'s TSM style: quotes <b>MP{n}</b>, jobs <b>{n}</b>, purchase orders <b>{n}</b>.
+    body:`<fieldset><legend>Numbers</legend><div class="fg">${nf("quote", "Quotes")}${nf("job", "Jobs")}${nf("po", "POs")}${nf("inv", "Invoices")}</div>
+      <p class="count"><b>{n}</b> is the running number, <b>{n:3}</b> pads it to 3 digits, <b>{yyyy}</b> is the year (a new count each year). ${esc(BRAND.SHORT)}'s TSM style: quotes <b>MP{n}</b>, jobs <b>{n}</b>, purchase orders <b>{n}</b>, invoices <b>{n}</b>.
+      Invoices stay on test numbers (<b>TEST-{n}</b>) until go-live: then set the format to <b>{n}</b> and the next number above TSM's last.
       Leave <i>Next number</i> blank to carry on from the counter. A number already in use is never given again.</p></fieldset>
       <fieldset><legend>Pick lists — one per line</legend><div class="fg">${Object.entries(PICK_LISTS).map(([k, [l]]) =>
         `<label class="fld"><span>${esc(l)}</span><textarea name="pl_${k}" rows="6">${esc(pickList(k).join("\n"))}</textarea></label>`).join("")}</div>
       <p class="count">Removing an item doesn't change jobs that already use it. Only ${esc(BRAND.SHORT)} site owners can save these.</p></fieldset>`,
     onSubmit: async () => {
-      const pairs = [], bad = ["quote","job","po"].find(k => !/\{n(:\d+)?\}/.test(val("fmt_" + k)));
+      const pairs = [], bad = NUM_KINDS.find(k => !/\{n(:\d+)?\}/.test(val("fmt_" + k)));
       if (bad) return toast(`The ${bad} format needs {n} for the running number`);
-      for (const k of ["quote","job","po"]) pairs.push([NUMBERING[k][0], val("fmt_" + k) === NUMBERING[k][2]() && !setting(NUMBERING[k][0], "") ? "" : val("fmt_" + k)]);
+      for (const k of NUM_KINDS) pairs.push([NUMBERING[k][0], val("fmt_" + k) === NUMBERING[k][2]() && !setting(NUMBERING[k][0], "") ? "" : val("fmt_" + k)]);
       for (const k of Object.keys(PICK_LISTS)){ const lines = val("pl_" + k).split(/\r?\n/).map(x => x.trim()).filter(Boolean), same = lines.join("\n") === PICK_LISTS[k][1].join("\n");
         pairs.push([k, same && !setting(k, "") ? "" : lines.join("\n")]); }
       try {
         const n = await saveSettings(pairs); let c = 0;
-        for (const k of ["quote","job","po"]) if (val("next_" + k)){ await setCounter(numCounter(val("fmt_" + k), k), Math.max(0, Math.floor(num(val("next_" + k))) - 1)); c++; }
+        for (const k of NUM_KINDS) if (val("next_" + k)){ await setCounter(numCounter(val("fmt_" + k), k), Math.max(0, Math.floor(num(val("next_" + k))) - 1)); c++; }
         $("#dlg").close(); render(); toast(n + c ? `Saved${n ? ` ${n} setting${n === 1 ? "" : "s"}` : ""}${c ? `${n ? " and" : ""} ${c} next number${c === 1 ? "" : "s"}` : ""}` : "Nothing changed");
       } catch(e){ toast(isForbidden(e) ? `Only ${BRAND.SHORT} site owners can change settings.` : "Couldn't save: " + e.message); }
     } });
-  const ex = () => $("#ex_quote") && ["quote","job","po"].forEach(k => { const f = val("fmt_" + k), n = val("next_" + k) || (cur[k] != null ? cur[k] + 1 : { quote:5813, job:22782, po:30773 }[k]); $("#ex_" + k).textContent = /\{n/.test(f) ? numMake(f, n) : "needs {n}"; });
+  const ex = () => $("#ex_quote") && NUM_KINDS.forEach(k => { const f = val("fmt_" + k), n = val("next_" + k) || (cur[k] != null ? cur[k] + 1 : NUM_EX[k]); $("#ex_" + k).textContent = /\{n/.test(f) ? numMake(f, n) : "needs {n}"; });
   $("#dlgBody").oninput = ex; ex();
 }
 
@@ -2766,6 +3395,8 @@ function bindSettings(){
     onSubmit: async () => {
       const box = val("AccountsMailbox"); if (box && !EMAIL_RE.test(box)) return toast(`"${box}" doesn't look like an email address`);
       const box2 = val("POMailbox"); if (box2 && !EMAIL_RE.test(box2)) return toast(`"${box2}" doesn't look like an email address`);
+      const who = val("InvoiceApprovers").split(/\r?\n/).map(x => x.trim()).filter(Boolean).find(x => !S.staff.some(p => p.StaffStatus !== "Left" && [p.Title, p.Email].some(y => norm(y) === norm(x))));
+      if (who) return toast(`Invoice approver "${who}" isn't in the staff list — use their name as it's written on the Staff screen`);
       const n = await saveSettings(COMPANY_KEYS.concat(poAddressKeys()).map(([k]) => [k, $(`#dlgBody [name="${k}"]`).value.trim()]));
       $("#dlg").close(); render(); toast(n ? `Saved ${n} setting${n === 1 ? "" : "s"}` : "Nothing changed");
     } });
@@ -3193,11 +3824,12 @@ function jobInvoice(j, st){
       ${j.BillingBasis === "Fixed price (quoted)" ? `<dt>Quoted</dt><dd class="mono">${k2(j.QuotedAmountEx)} ex GST</dd>`
         : `<dt>Labour</dt><dd class="mono">${Math.round(tUn.reduce((t, x) => t + num(x.BillableHours ?? x.ActualHours), 0) * 100) / 100} h</dd><dt>Materials</dt><dd class="mono">${mUn.length} item${mUn.length === 1 ? "" : "s"} · ${k2(mUn.reduce((t, m) => t + num(m.Qty) * num(m.UnitSell), 0))}</dd>`}
       <dt>To invoice</dt><dd class="mono"><b>${k2(u.value)}</b> ex GST${u.noRate ? ` <span class="flag">${u.noRate} h without a labour rate</span>` : ""}</dd></dl>
-      <p class="count" style="margin-top:8px">${st === "Completed" ? "This job is ready to invoice." : "Invoices are raised once the job is signed off."} Invoicing (deposit, progress, final, credit notes, send to MYOB) is a later screen.</p></div>
+      <p class="count" style="margin-top:8px">${st === "Completed" ? "This job is ready to invoice." : ["Invoiced","Cancelled"].includes(st) ? "" : "The final invoice is raised once the job is signed off. A deposit or progress invoice can go out before that."}</p>
+      ${["Invoiced","Cancelled"].includes(st) ? "" : `<button class="btn ${st === "Completed" ? "primary" : ""}" data-newinv="${esc(j.Title)}">${invs.some(i => isHubInv(i) && INV_OPEN.includes(invStatus(i))) ? "Open the draft invoice" : "Create invoice"}</button>`}</div>
   </div>
   <div class="bar" style="margin-top:22px"><h2>Invoices</h2><span class="count">${invs.length}</span></div>
   <div class="tablewrap"><table><thead><tr><th>Invoice</th><th>Type</th><th>Date</th><th>Total inc GST</th><th>Balance</th><th>Status</th><th>MYOB</th></tr></thead><tbody>
-  ${invs.map(i => `<tr><td class="mono"><b>${esc(i.Title)}</b></td><td>${esc(i.InvoiceType || "")}</td><td class="mono">${fmtDate(i.InvoiceDate)}</td><td class="mono">${k2(i.TotalInc)}</td><td class="mono">${k2(i.BalanceDue)}</td><td>${esc(i.InvoiceStatus || "")}</td><td>${esc(i.MyobStatus || "")}</td></tr>`).join("")}
+  ${invs.map(i => `<tr data-go="invoices/${encodeURIComponent(i.Title)}" tabindex="0"><td class="mono"><b>${esc(i.Title)}</b></td><td>${esc(i.InvoiceType || "")}</td><td class="mono">${fmtDate(i.InvoiceDate)}</td><td class="mono">${k2s(i.TotalInc)}</td><td class="mono">${isHubInv(i) ? k2s(i.BalanceDue) : `<span class="count">in MYOB</span>`}</td><td>${isHubInv(i) ? esc(invStatus(i)) : "TSM"}</td><td>${esc(i.MyobNumber || i.MyobStatus || "")}</td></tr>`).join("")}
   </tbody></table>${invs.length ? "" : `<div class="empty">No invoices for this job yet</div>`}</div>`;
 }
 function openCompletion(j){
