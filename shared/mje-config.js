@@ -86,5 +86,6 @@ const MJE_PREVIEW = ["mscully@concept.com.pg", "mharro@mjepng.com"];   // Mick H
 const MJE_ONLY = {
   safety:  [],
   service: ["purchasing@mjepng.com",   // Gabriella Punaha - shared Purchasing login until she has her own account
-            "jhrarupe@mjepng.com"]    // Jacqueline Rarupe
+            "jhrarupe@mjepng.com",    // Jacqueline Rarupe
+            "service@mjepng.com"]     // Yvonne Sevese, Assistant Service Coordinator - shared Service login
 };
