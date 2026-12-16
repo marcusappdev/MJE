@@ -1156,7 +1156,15 @@ const numFormat = kind => setting(NUMBERING[kind][0], "") || NUMBERING[kind][2](
 const numCounter = (fmt, kind) => fmt.replace(/\{yyyy\}/g, YEAR).replace(/[-_/ .]?\{n(:\d+)?\}/g, "") || kind.toUpperCase();
 const numMake = (fmt, n) => fmt.replace(/\{yyyy\}/g, YEAR).replace(/\{n(?::(\d+))?\}/g, (m, w) => String(n).padStart(+w || 0, "0"));
 const numRegex = fmt => new RegExp("^" + fmt.split(/(\{yyyy\}|\{n(?::\d+)?\})/).map(p => p === "{yyyy}" ? YEAR : /^\{n/.test(p) ? "(\\d+)" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("") + "$");
-async function nextNumber(kind, existing){ const fmt = numFormat(kind); return takeNumber(numCounter(fmt, kind), n => numMake(fmt, n), numRegex(fmt), existing); }
+// Quotes can look different per branch, e.g. Port Moresby MP{n}, Lae MPL{n}. Setting QuoteFormatByBranch, one "Branch = format" per line.
+// Every branch shares the one running number (the counter of the main format), so MP5813 is followed by MPL5814.
+const branchFormats = () => setting("QuoteFormatByBranch", "").split(/\r?\n/).map(l => { const i = l.indexOf("="); return i < 1 ? null : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }).filter(x => x && /\{n(:\d+)?\}/.test(x[1]));
+const quoteFormat = branch => branchFormats().find(([b]) => b.toLowerCase() === String(branch || "").trim().toLowerCase())?.[1] || numFormat("quote");
+async function nextNumber(kind, existing, branch){
+  const main = numFormat(kind), fmt = kind === "quote" ? quoteFormat(branch) : main, res = [main, ...(kind === "quote" ? branchFormats().map(x => x[1]) : [])].map(numRegex);
+  const used = existing.map(v => res.map(re => re.exec(v || "")?.[1]).find(Boolean)).filter(Boolean);      // the running numbers in use, whichever prefix they have
+  return takeNumber(numCounter(main, kind), n => numMake(fmt, n), /^(\d+)$/, used);
+}
 // Customer / supplier codes in the style TSM and MYOB use: first 5 letters of the name + 3 digits (ABLEC001)
 function suggestCode(name, used){
   const stem = (String(name || "").toUpperCase().replace(/[^A-Z0-9]/g, "") + "-----").slice(0, 5), taken = new Set(used.map(x => String(x || "").toUpperCase()));
@@ -1435,7 +1443,7 @@ async function submitForm(e){
   $("#dlgSave").disabled = true;
   try {
     if (!item && F.codeStyle){ if (!out[F.code]) out[F.code] = suggestCode(f.Title, list.map(r => r[F.code])); }
-    else if (!item && F.numbering) out[F.code] = await nextNumber(F.numbering, list.map(r => r[F.code]));
+    else if (!item && F.numbering) out[F.code] = await nextNumber(F.numbering, list.map(r => r[F.code]), out.Branch);
     else if (!item && !F.manualCode) out[F.code] = await takeNumber(F.counter, F.prefix, F.width, list.map(r => r[F.code]));
     if (!item && kind === "job") out.JobStatus = "New";
     if (!item && kind === "quote"){ out.QuoteStatus = "Draft"; out.PreparedBy = S.me?.Title || account?.name || ""; }
@@ -3325,7 +3333,7 @@ function numberingSettings(){
   return `<div class="bar" style="margin-top:22px"><h2>Numbering &amp; lists</h2><span class="grow"></span>${isAdmin() ? `<button class="btn" id="editNumbering">Edit</button>` : ""}</div>
   <div class="grid two">
     <div class="card"><h3>Numbers</h3><dl class="kv">
-      <dt>Quotes</dt><dd class="mono">${esc(numFormat("quote"))} <span class="count">e.g. ${esc(ex("quote"))} · options add A, B, C</span></dd>
+      <dt>Quotes</dt><dd class="mono">${esc(numFormat("quote"))} <span class="count">e.g. ${esc(ex("quote"))} · options add A, B, C</span>${branchFormats().map(([b, f]) => `<br>${esc(f)} <span class="count">for ${esc(b)}, e.g. ${esc(numMake(f, NUM_EX.quote))}</span>`).join("")}</dd>
       <dt>Jobs</dt><dd class="mono">${esc(numFormat("job"))} <span class="count">e.g. ${esc(ex("job"))}</span></dd>
       <dt>Purchase orders</dt><dd class="mono">${esc(numFormat("po"))} <span class="count">e.g. ${esc(ex("po"))}</span></dd>
       <dt>Invoices</dt><dd class="mono">${esc(numFormat("inv"))} <span class="count">${/^TEST/i.test(numFormat("inv")) ? "test invoices — change at go-live" : `e.g. ${esc(ex("inv"))}`}</span></dd>
@@ -3346,14 +3354,15 @@ async function saveSettings(pairs){
 }
 const NUM_KINDS = ["quote","job","po","inv"], NUM_EX = { quote:5813, job:22782, po:30773, inv:29300 };
 async function openNumbering(){
-  const cur = {};
+  const cur = {}, others = branches().filter(b => b !== headOffice());
   for (const k of NUM_KINDS){ const fmt = numFormat(k); try { cur[k] = await readCounter(numCounter(fmt, k)); } catch { cur[k] = null; } }
   const nf = (k, label) => `<label class="fld"><span class="req">${label} format</span><input name="fmt_${k}" required value="${esc(numFormat(k))}"></label>
     <label class="fld"><span>Next ${k === "po" ? "PO" : label.toLowerCase().replace(/s$/, "")} number</span><input type="number" min="1" step="1" name="next_${k}" placeholder="${cur[k] != null ? cur[k] + 1 : "after the highest in use"}"></label>
-    <div class="fld"><span>Example</span><b class="mono" id="ex_${k}"></b></div>`;
+    <div class="fld"><span>Example&ensp;</span><b class="mono" id="ex_${k}"></b></div>`;
   openDialog({ kind:"Settings · Numbering & lists", title:"Numbering & pick lists",
-    body:`<fieldset><legend>Numbers</legend><div class="fg">${nf("quote", "Quotes")}${nf("job", "Jobs")}${nf("po", "POs")}${nf("inv", "Invoices")}</div>
-      <p class="count"><b>{n}</b> is the running number, <b>{n:3}</b> pads it to 3 digits, <b>{yyyy}</b> is the year (a new count each year). ${esc(BRAND.SHORT)}'s TSM style: quotes <b>MP{n}</b>, jobs <b>{n}</b>, purchase orders <b>{n}</b>, invoices <b>{n}</b>.
+    body:`<fieldset><legend>Numbers</legend><div class="fg">${nf("quote", "Quotes")}${others.map((b, i) => `<label class="fld"><span>Quotes format for ${esc(b)}</span><input name="fmtb_${i}" value="${esc(branchFormats().find(x => x[0].toLowerCase() === b.toLowerCase())?.[1] || "")}" placeholder="same as above"></label>
+      <div class="fld"><span>&nbsp;</span><span class="count">Shares the quote number above</span></div><div class="fld"><span>Example&ensp;</span><b class="mono" id="exb_${i}"></b></div>`).join("")}${nf("job", "Jobs")}${nf("po", "POs")}${nf("inv", "Invoices")}</div>
+      <p class="count"><b>{n}</b> is the running number, <b>{n:3}</b> pads it to 3 digits, <b>{yyyy}</b> is the year (a new count each year). ${esc(BRAND.SHORT)}'s TSM style: quotes <b>MP{n}</b> (Lae <b>MPL{n}</b>), jobs <b>{n}</b>, purchase orders <b>{n}</b>, invoices <b>{n}</b>.
       Invoices stay on test numbers (<b>TEST-{n}</b>) until go-live: then set the format to <b>{n}</b> and the next number above TSM's last.
       Leave <i>Next number</i> blank to carry on from the counter. A number already in use is never given again.</p></fieldset>
       <fieldset><legend>Pick lists — one per line</legend><div class="fg">${Object.entries(PICK_LISTS).map(([k, [l]]) =>
@@ -3362,7 +3371,10 @@ async function openNumbering(){
     onSubmit: async () => {
       const pairs = [], bad = NUM_KINDS.find(k => !/\{n(:\d+)?\}/.test(val("fmt_" + k)));
       if (bad) return toast(`The ${bad} format needs {n} for the running number`);
+      const badB = others.find((b, i) => val("fmtb_" + i) && !/\{n(:\d+)?\}/.test(val("fmtb_" + i)));
+      if (badB) return toast(`The quotes format for ${badB} needs {n} for the running number`);
       for (const k of NUM_KINDS) pairs.push([NUMBERING[k][0], val("fmt_" + k) === NUMBERING[k][2]() && !setting(NUMBERING[k][0], "") ? "" : val("fmt_" + k)]);
+      pairs.push(["QuoteFormatByBranch", others.map((b, i) => [b, val("fmtb_" + i)]).filter(x => x[1] && x[1] !== val("fmt_quote")).map(x => x.join(" = ")).join("\n")]);
       for (const k of Object.keys(PICK_LISTS)){ const lines = val("pl_" + k).split(/\r?\n/).map(x => x.trim()).filter(Boolean), same = lines.join("\n") === PICK_LISTS[k][1].join("\n");
         pairs.push([k, same && !setting(k, "") ? "" : lines.join("\n")]); }
       try {
@@ -3371,7 +3383,8 @@ async function openNumbering(){
         $("#dlg").close(); render(); toast(n + c ? `Saved${n ? ` ${n} setting${n === 1 ? "" : "s"}` : ""}${c ? `${n ? " and" : ""} ${c} next number${c === 1 ? "" : "s"}` : ""}` : "Nothing changed");
       } catch(e){ toast(isForbidden(e) ? `Only ${BRAND.SHORT} site owners can change settings.` : "Couldn't save: " + e.message); }
     } });
-  const ex = () => $("#ex_quote") && NUM_KINDS.forEach(k => { const f = val("fmt_" + k), n = val("next_" + k) || (cur[k] != null ? cur[k] + 1 : NUM_EX[k]); $("#ex_" + k).textContent = /\{n/.test(f) ? numMake(f, n) : "needs {n}"; });
+  const ex = () => $("#ex_quote") && NUM_KINDS.forEach(k => { const f = val("fmt_" + k), n = val("next_" + k) || (cur[k] != null ? cur[k] + 1 : NUM_EX[k]); $("#ex_" + k).textContent = /\{n/.test(f) ? numMake(f, n) : "needs {n}";
+    if (k === "quote") others.forEach((b, i) => { const g = val("fmtb_" + i) || f; $("#exb_" + i).textContent = /\{n/.test(g) ? numMake(g, n) : "needs {n}"; }); });
   $("#dlgBody").oninput = ex; ex();
 }
 
