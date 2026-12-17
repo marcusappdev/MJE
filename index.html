@@ -61,6 +61,42 @@ table.legt a{font-size:12px;color:var(--info)}
 #dlg.f-tbt{--fc:#be185d;--fc-bg:#fcf0f5}
 @media (prefers-color-scheme:dark){:root{--c-tbt:#f472b6}#dlg.f-tbt{--fc:#f472b6;--fc-bg:#2c1522}}
 .mx-cancel{background:transparent;color:var(--muted);border:1px dashed var(--muted);text-decoration:line-through}
+/* Job safety analyses (Phase 7) - high-vis orange */
+:root{--c-jsa:#c2410c}
+.kpi.k-jsa{--kc:var(--c-jsa)}
+#dlg.f-jsa{--fc:#c2410c;--fc-bg:#fdf3ec}
+@media (prefers-color-scheme:dark){:root{--c-jsa:#fb923c}#dlg.f-jsa{--fc:#fb923c;--fc-bg:#2b1a10}}
+.ticks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px}
+.ticks .tg{display:flex;flex-direction:column;gap:3px}
+.ticks .tg b{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:2px}
+.ticks label{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+.ticks input[type=checkbox],.ticks input[type=radio]{width:auto;margin:0}
+.ticks label:has(input[type=text]){align-items:center}.ticks input[type=text]{font-size:12px;padding:3px 6px;flex:1;min-width:0;width:auto}
+.kpi[data-jsaf]{cursor:pointer}.kpi[data-jsaf]:hover{transform:translateY(-2px)}
+.jsteps{display:flex;flex-direction:column;gap:10px}
+.jstep{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px;display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr);gap:6px 10px}
+.jstep .no{font-weight:700;font-size:15px;color:var(--fc);align-self:start;padding-top:18px}
+.jstep label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.jstep textarea{min-height:52px;font-size:13px;text-transform:none;letter-spacing:0}
+.jstep .sc{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end}
+.jstep .sc .g{display:flex;gap:4px;align-items:flex-end}
+.jstep .sc select{width:auto;padding:3px 4px;font-size:13px}
+.jstep .sc input{width:160px;font-size:13px}
+.jstep .tools{margin-left:auto;display:flex;gap:4px}
+.jstep .tools button{border:1px solid var(--line);background:var(--surface);border-radius:6px;cursor:pointer;padding:2px 8px;color:var(--muted)}
+.jr{display:inline-block;min-width:22px;text-align:center;border-radius:5px;padding:2px 6px;font-weight:700;font-size:12px}
+.jr-H{background:var(--crit);color:#fff}.jr-S{background:var(--bad-bg);color:var(--bad)}.jr-M{background:var(--warn-bg);color:var(--warn)}.jr-L{background:var(--ok-bg);color:var(--ok)}
+.jmx{border-collapse:collapse;font-size:11px;min-width:0;width:auto}.jmx td,.jmx th{padding:2px 6px;text-align:center;border:1px solid var(--line)}
+@media (max-width:720px){.ticks{grid-template-columns:repeat(2,minmax(0,1fr))}.jstep{grid-template-columns:22px minmax(0,1fr)}.jstep .sc{grid-column:1/3}.jstep>label:nth-of-type(2){grid-column:2}}
+/* printed JSA */
+.rpt .jsat td,.rpt .jsat th{border:1px solid #c9ced6;padding:4px 6px;vertical-align:top;font-size:11px}
+.rpt .jsat th{background:#eef0f3;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--rink);font-weight:700}
+.rpt .jtick{display:grid;grid-template-columns:repeat(4,1fr);gap:0 14px;font-size:11px}
+.rpt .jtick div{display:flex;justify-content:space-between;border-bottom:1px solid #eceef1;padding:2px 0}
+.rpt .jtick h3{grid-column:auto;margin:6px 0 2px}
+.rpt .jx{font-weight:700;width:14px;text-align:center}
+.rpt .jr{font-size:10.5px;padding:1px 4px}
+.rpt .jr-H{background:#b91c1c;color:#fff}.rpt .jr-S{background:#fdece4;color:#9a3412}.rpt .jr-M{background:#fdf3e1;color:#9a5b0b}.rpt .jr-L{background:#e7f5ed;color:#1f8a4c}
 .docs{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
 .docs .doc{display:flex;gap:8px;align-items:center;font-size:13px}
 .docs .doc a{color:var(--info);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -168,7 +204,7 @@ table.legt a{font-size:12px;color:var(--info)}
     <button data-v="dash" class="on">Dashboard</button>
     <button data-v="inc">Incidents</button>
     <button data-v="imp">Improvements</button>
-    <button data-v="risk">Risks</button>
+    <button data-v="risk" title="Risk registers and job safety analyses">Risks</button>
     <button data-v="assets">Assets</button>
     <button data-v="training">Training</button>
     <button data-v="comp">Compliance</button>
@@ -199,12 +235,12 @@ const CONFIG = {
   ...MJE_TENANT,
   // List names = BRAND.LIST_PREFIX (mje-config.js) + these, e.g. MJE_Incidents
   LISTS: mjeLists({ inc: "Incidents", imp: "Improvements", risk: "Risks", rev: "RiskReviews", eq: "Equipment", tt: "TestTag", photos: "IncidentPhotos",
-           staff: "Staff", course: "Courses", trn: "Training", area: "InspectionAreas", ins: "Inspections", leg: "Legislation", obs: "Observations", tbt: "ToolboxTalks", tbtdocs: "ToolboxRecords", settings: "ServiceSettings" }),
+           staff: "Staff", course: "Courses", trn: "Training", area: "InspectionAreas", ins: "Inspections", leg: "Legislation", obs: "Observations", tbt: "ToolboxTalks", tbtdocs: "ToolboxRecords", jsa: "JSAs", jsadocs: "JSARecords", settings: "ServiceSettings" }),
   SCOPES: ["Sites.ReadWrite.All", "User.Read"],
   RTW_HOURS_PER_DAY: 9
 };
 const DEMO = CONFIG.CLIENT_ID.startsWith("<<");
-const SEED = {"inc":[],"imp":[],"risk":[],"rev":[],"eq":[],"tt":[],"staff":[],"course":[],"trn":[],"area":[],"ins":[],"leg":[],"obs":[],"tbt":[]};
+const SEED = {"inc":[],"imp":[],"risk":[],"rev":[],"eq":[],"tt":[],"staff":[],"course":[],"trn":[],"area":[],"ins":[],"leg":[],"obs":[],"tbt":[],"jsa":[]};
 
 /* ---------------- data layer (generic helpers are in shared/mje-core.js) ---------------- */
 const loadList = key => listItems(CONFIG.LISTS[key]);
@@ -216,11 +252,11 @@ async function loadListSafe(key){
 const saveItem = (key, id, fields) => saveListItem(CONFIG.LISTS[key], id, fields);
 
 /* ---------------- state ---------------- */
-const S = { branch:"", inc:[], imp:[], risk:[], rev:[], eq:[], tt:[], staff:[], course:[], trn:[], area:[], ins:[], leg:[], obs:[], tbt:[], missing:[], view:"dash", sort:{ inc:["Title",-1], imp:["Title",-1], risk:["Title",1], rev:["RegisterType",1], eq:["Title",1], tt:["NextTestDate",1], staff:["Title",1], course:["Title",1], trn:["Title",1], area:["Title",1], ins:["InspectionDate",-1], leg:["Title",1], obs:["Title",1], tbt:["MeetingDate",-1] },
+const S = { branch:"", inc:[], imp:[], risk:[], rev:[], eq:[], tt:[], staff:[], course:[], trn:[], area:[], ins:[], leg:[], obs:[], tbt:[], jsa:[], missing:[], view:"dash", sort:{ inc:["Title",-1], imp:["Title",-1], risk:["Title",1], rev:["RegisterType",1], eq:["Title",1], tt:["NextTestDate",1], staff:["Title",1], course:["Title",1], trn:["Title",1], area:["Title",1], ins:["InspectionDate",-1], leg:["Title",1], obs:["Title",1], tbt:["MeetingDate",-1], jsa:["JSADate",-1] },
             filt:{ inc:{ q:"", status:"", year:YEAR, sev:"" }, imp:{ q:"", status:"open", cat:"", pri:"", src:"" }, imps:{ sub:"imp" }, obs:{ q:"", status:"open", src:"" },
                    risk:{ q:"", reg:"", rating:"", status:"", cell:"", residual:false },
                    assets:{ sub:"eq" }, eq:{ q:"", cat:"", status:"" }, tt:{ q:"", state:"", all:false },
-                   training:{ sub:"matrix" }, trn:{ q:"", dept:"", gaps:false }, comp:{ sub:"ins" }, rpt:{ sub:"hse", month:"", inc:"", days:90, type:"", overdue:true, group:true, caShow:"open", caOwner:"", tbt:"", caBy:"due", trPeriod:"12m", rsDays:30, rsLoc:"", staff:"", eqDisposed:false, legTopic:"", from:"", fromScroll:0 }, ins:{ year:YEAR, missed:false }, aud:{ year:YEAR, missed:false }, leg:{ q:"", topic:"", state:"" }, rev:{ state:"" }, tbt:{ year:YEAR, q:"" } } };
+                   training:{ sub:"matrix" }, trn:{ q:"", dept:"", gaps:false }, comp:{ sub:"ins" }, rpt:{ sub:"hse", month:"", inc:"", days:90, type:"", overdue:true, group:true, caShow:"open", caOwner:"", tbt:"", jsa:"", caBy:"due", trPeriod:"12m", rsDays:30, rsLoc:"", staff:"", eqDisposed:false, legTopic:"", from:"", fromScroll:0 }, ins:{ year:YEAR, missed:false }, aud:{ year:YEAR, missed:false }, leg:{ q:"", topic:"", state:"" }, rev:{ state:"" }, tbt:{ year:YEAR, q:"" }, risks:{ sub:"reg" }, jsa:{ year:YEAR, q:"", status:"" } } };
 
 /* ---------------- field definitions ---------------- */
 const INC_AGENCY = ["Slip, Trip, Fall","Vehicle / Mobile Plant","Electrical","Manual Handling","Hand / Power Tools","Falling Object","Hazardous Substance","Heat / Fire","N/A","Other"];
@@ -232,7 +268,7 @@ const IMP_PRI = ["H","M","L"];
 const IMP_REC = ["One-off","Ongoing","Fortnightly","Monthly","Quarterly","As needed"];
 const IMP_STATUS = ["Open","In Progress","Ongoing","Closed"];
 // where an improvement came from (fill-in: the old register has values like "Audit finding / HR review")
-const IMP_SRC = ["Audit finding","Inspection","Observation","Incident","Toolbox talk","Risk review","Management review","HR review","Research","Other"];
+const IMP_SRC = ["Audit finding","Inspection","Observation","Incident","Toolbox talk","Job safety analysis","Risk review","Management review","HR review","Research","Other"];
 
 const INC_FORM = [
   ["Incident", [
@@ -319,6 +355,48 @@ const TBT_FORM = [
   ]],
 ];
 
+/* ---- Job safety analyses (Phase 7): MJE's paper form FORM-CON-SMP-JSA Rev 1B, one per job.
+   Tick boxes are kept as "; "-separated text; the job steps as JSON in Steps.
+   Workers sign the printed JSA; its scan goes in the JSARecords library, one folder per JSA no. ---- */
+const JSA_STATUS = ["Draft","Approved","Superseded","Cancelled"];
+const JSA_DOC = ["Signed JSA","Paper copy","Permit","MSDS","Photo","Other"];   // Paper copy = a scan with no worker signatures
+const JSA_TICKS = {
+  Permits:   { label:"Permit required", other:"PermitOther", opts:["General Work Permit","Hot Work","Confined Space","Excavation / Penetration","Work @ Heights"] },
+  Isolation: { label:"Isolation required", opts:["Electrical","Fire Indicating Panel","Mechanical","Manual Valves","Chemicals","High Voltage","Hydraulic","Liquids"] },
+  PPE:       { label:"PPE above site standard", other:"PPEOther", opts:["Clear Safety Glasses","Dark Safety Glasses","Gloves","Fall arrest equipment","Respirator","Face shield","Dust Masks"] },
+  Equipment: { label:"Equipment required", other:"EquipmentOther", opts:["Barricading/Signs","Electrical Earth Leakage Unit","Lifting Equipment","Megger Tester","Mobile Scaffold, A-Frame ladder","Basic tools, paints & brushes"] },
+};
+const JSA_ENV = ["Noise (plant & equipment)","Air Pollution (dust, fumes)","Hazard to Flora or Fauna","Spills to drains / waterways","Spills to ground"];
+const JSA_MH = ["NONE","MH1","MH2","MH3","MH4"];
+// The matrix printed on the form: probability A (common) … E (practically impossible) across, consequence 1 (fatality) … 5 (report only) down.
+const JSA_P = { A:"Common or repeating occurrence", B:"Known to occur — \u201cit has happened\u201d", C:"Could occur — \u201cI've heard of it happening\u201d", D:"Not likely to occur", E:"Practically impossible" };
+const JSA_C = { 1:"Fatality or permanent disability / major off-site release", 2:"Lost time injury or illness / minor off-site release", 3:"Medical treatment / on-site release needing outside help",
+  4:"First aid treatment / on-site release contained at once", 5:"Incident report only / no environmental impact" };
+const JSA_MX = { 1:"HHSSM", 2:"HSSMM", 3:"SSSML", 4:"SMMLL", 5:"SMMLL" };
+const JSA_RATINGS = ["H","S","M","L"];                                   // highest first, as on the form
+const jsaRating = (p, c) => JSA_MX[c] && "ABCDE".includes(p) && p ? JSA_MX[c]["ABCDE".indexOf(p)] : "";
+const jsaPill = r => r ? `<span class="jr jr-${esc(r)}">${esc(r)}</span>` : "";
+const jsaList = v => String(v || "").split(/\s*;\s*/).map(x => x.trim()).filter(Boolean);
+function jsaSteps(r){ try { const a = JSON.parse(r?.Steps || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
+const JSA_FORM = [
+  ["Job", [
+    ["Title","JSA no.","text",{ro:1}], ["JSADate","Date","date",{req:1}], ["Branch","Branch","select",{dyn:"branch"}], ["JSAStatus","Status","select",{opts:JSA_STATUS,req:1}],
+    ["Activity","Title / activity","text",{req:1,w:3}],
+    ["Client","Contractor / client","text"], ["Site","Project / site","text",{w:2}],
+    ["QuoteNo","Quote no. (MP / MPL)","text"], ["JobNo","Service Hub job no.","text"], ["OriginalNo","Paper JSA no. (if any)","text"],
+    ["Permits","","hidden"], ["PermitOther","","hidden"], ["Isolation","","hidden"], ["PPE","","hidden"], ["PPEOther","","hidden"], ["Equipment","","hidden"], ["EquipmentOther","","hidden"],
+    ["EnvHazards","","hidden"], ["ManualHandling","","hidden"], ["Steps","","hidden"],
+  ]],
+  ["Hazardous materials / substances", [
+    ["HazardousSubstances","Chemicals and hazardous materials used or present in the work area (attach an MSDS for each under Documents)","textarea",{w:3}],
+  ]],
+  ["Prepared, approved & signed", [
+    ["CompletedBy","Analysis completed by","text",{req:1}], ["ApprovedBy","Reviewed / approved by","text"], ["ApprovedDate","Approved on","date"],
+    ["Crew","Workers on the job — one per line (they sign the printed JSA)","textarea",{w:2}], ["SignedCopyOnFile","Signed copy uploaded","select",{opts:["No","Yes"]}],
+    ["LinkedImprovement","Linked improvement (IR no.)","text"], ["Remarks","Remarks","textarea",{w:3}],
+  ]],
+];
+
 /* ================= RISK REGISTERS (Phase 2) ================= */
 const REGISTERS = ["OH&S","Environmental","Quality","Task"];
 const REF_PREFIX = { "OH&S":"H", "Environmental":"EA", "Quality":"Q", "Task":"TR" };
@@ -399,8 +477,8 @@ function riskFiltered(){ const f = S.filt.risk, q = f.q.toLowerCase(), lk = f.re
     (!f.rating || (f.rating === "hi" ? openRisk(r) && ["High","Very High"].includes(f.residual ? r.ResidualRating : r.Rating) : (f.residual ? r.ResidualRating : r.Rating) === f.rating)) && (!f.status || r.RiskStatus === f.status) &&
     (!f.cell || (r[lk] + "|" + r[ck]) === f.cell) &&
     (!q || [r.Title,r.ActivityArea,r.Task,r.Hazard,r.Impact,r.Controls,r.Responsible].join(" ").toLowerCase().includes(q))); }
-function viewRisk(){
-  if (S.missing.includes("risk")) return `<div class="banner err">The risk lists haven't been set up on SharePoint yet. Run the setup kit, then refresh this page.</div>`;
+function viewRisk(tabs = ""){
+  if (S.missing.includes("risk")) return `${tabs}<div class="banner err">The risk lists haven't been set up on SharePoint yet. Run the setup kit, then refresh this page.</div>`;
   const f = S.filt.risk;
   const base = S.risk.filter(r => !f.reg || r.RegisterType === f.reg);
   const rows = sortRows(riskFiltered(), "risk");
@@ -415,6 +493,7 @@ function viewRisk(){
   return `
   <div class="bar"><h2>Risk Registers</h2><span class="grow"></span>
     <button class="btn" data-rpt="regrisk">🖨 Print</button><button class="btn" data-act="csv:risk">Export CSV</button><button class="btn primary" data-act="new:risk">+ New risk</button></div>
+  ${tabs}
   <div class="bar chips">${chips}</div>
   <div class="grid two" style="margin-bottom:14px">
     <div class="card"><div class="bar" style="margin-bottom:8px"><h3 style="margin:0">Risk matrix</h3><span class="grow"></span>
@@ -647,16 +726,17 @@ const activeStaff = () => S.staff.filter(s => s.StaffStatus !== "Left");
 let BRANCH_SETTING = [];
 function branches(){
   const seen = new Set(BRANCH_SETTING);
-  ["inc","imp","obs","risk","eq","tt","area","staff","tbt"].forEach(k => S[k].forEach(r => { const b = String(r.Branch || "").trim(); if (b) seen.add(b); }));
+  ["inc","imp","obs","risk","eq","tt","area","staff","tbt","jsa"].forEach(k => S[k].forEach(r => { const b = String(r.Branch || "").trim(); if (b) seen.add(b); }));
   return [...seen];
 }
-const headOffice = () => branches()[0] || "";
+let HO_FIXED = null;                                               // set while inBranch filters, so the head office can't change half-way
+const headOffice = () => HO_FIXED ?? (branches()[0] || "");
 const brOf = r => String(r?.Branch || "").trim() || headOffice();
 const staffBranch = name => brOf(S.staff.find(s => s.Title === name));
 const areaBranch = title => brOf(S.area.find(a => a.Title === title));
 const BRANCH_RULE = {
   inc: r => brOf(r) === S.branch, imp: r => brOf(r) === S.branch, obs: r => brOf(r) === S.branch, eq: r => brOf(r) === S.branch,
-  tt: r => brOf(r) === S.branch, area: r => brOf(r) === S.branch, staff: r => brOf(r) === S.branch, tbt: r => brOf(r) === S.branch,
+  tt: r => brOf(r) === S.branch, area: r => brOf(r) === S.branch, staff: r => brOf(r) === S.branch, tbt: r => brOf(r) === S.branch, jsa: r => brOf(r) === S.branch,
   risk: r => !String(r.Branch || "").trim() || r.Branch === S.branch,
   ins: r => (String(r.Branch || "").trim() || areaBranch(r.Area)) === S.branch,
   trn: r => staffBranch(r.StaffName) === S.branch,
@@ -666,8 +746,9 @@ function inBranch(fn){
   if (!S.branch) return fn();
   const full = {};
   for (const k of Object.keys(BRANCH_RULE)) full[k] = S[k];
+  HO_FIXED = headOffice();
   try { S._full = full; for (const k of Object.keys(BRANCH_RULE)) S[k] = full[k].filter(BRANCH_RULE[k]); return fn(); }
-  finally { Object.assign(S, full); S._full = null; }
+  finally { Object.assign(S, full); S._full = null; HO_FIXED = null; }
 }
 const brTag = () => S.branch ? ` · ${esc(S.branch)}${S.branch === headOffice() ? " (head office)" : ""}` : (branches().length > 1 ? " · all branches" : "");
 const myStaff = () => { const me = String(account?.username || "").toLowerCase(); return me ? S.staff.find(x => String(x.Email || "").toLowerCase() === me) : null; };
@@ -893,7 +974,7 @@ function tbtCell(b, y, mi){
   return `<td><button class="mx mx-${cls}" ${act} title="${esc(tip)}">${label}</button></td>`;
 }
 function viewToolbox(tabs){
-  if (S.missing.includes("tbt")) return `<div class="bar"><h2>Toolbox Talks</h2></div>${tabs}<div class="banner err">The ${esc(CONFIG.LISTS.tbt)} list hasn't been set up on SharePoint yet. Run setup kit v2.9 (STEP 9), then refresh this page.</div>`;
+  if (S.missing.includes("tbt")) return `<div class="bar"><h2>Toolbox Talks</h2></div>${tabs}<div class="banner err">The ${esc(CONFIG.LISTS.tbt)} list hasn't been set up on SharePoint yet. Run setup kit v3.0 (STEP 9), then refresh this page.</div>`;
   const f = S.filt.tbt, y = f.year, st = tbtStats(y), rows = sortRows(tbtLog(y), "tbt");
   const notReady = st.thisM.filter(([, m]) => !["held","sched"].includes(m.state));
   return `
@@ -920,48 +1001,57 @@ function viewToolbox(tabs){
   </tbody></table>${rows.length ? "" : `<div class="empty">No toolbox talks recorded in ${esc(y)}</div>`}</div>`;
 }
 
-/* ---- toolbox talk documents: ToolboxRecords library, one folder per TBT no.; RecordType column says what each file is ---- */
-let docQueue = [];
-async function tbtDrive(){ if (S.tbtDrive !== undefined) return S.tbtDrive; S.tbtDrive = await libraryDrive(CONFIG.LISTS.tbtdocs); return S.tbtDrive; }
-const docGuess = name => { const m = /^TBT-\d{4}-\d+_([A-Za-z-]+)_/.exec(name), t = m && TBT_DOC.find(x => x.replace(/\s+/g, "-") === m[1]); return t || docGuessRaw(name); };
-const docGuessRaw = name => /attend|sign/i.test(name) ? "Attendance sheet" : /agenda|aob/i.test(name) ? "Agenda" : /\.pptx?$/i.test(name) ? "Presentation"
-  : /info|flyer|sheet/i.test(name) ? "Information sheet" : /\.(jpe?g|png|heic|webp)$/i.test(name) ? "Photo" : "Other";
+/* ---- record documents: a library per register, one folder per record no.; RecordType column says what each file is.
+   Toolbox talks → ToolboxRecords (agenda, handouts, signed attendance sheet); JSAs → JSARecords (signed JSA, permits, MSDS). ---- */
+const DOCKIND = {
+  tbt: { lib:"tbtdocs", types:TBT_DOC, pre:"TBT", step:"setup kit v3.0, STEP 9", hint:"Agenda, information sheet or slides, and the scanned signed attendance sheet.",
+         guess: name => /attend|sign/i.test(name) ? "Attendance sheet" : /agenda|aob/i.test(name) ? "Agenda" : /\.pptx?$/i.test(name) ? "Presentation"
+           : /info|flyer|sheet/i.test(name) ? "Information sheet" : /\.(jpe?g|png|heic|webp)$/i.test(name) ? "Photo" : "Other" },
+  jsa: { lib:"jsadocs", types:JSA_DOC, pre:"JSA", step:"setup kit v3.0, STEP 5", hint:"The JSA signed by the workers (scan or photo), any permit, and an MSDS for each hazardous substance.",
+         guess: name => /permit/i.test(name) ? "Permit" : /msds|sds\b|safety data/i.test(name) ? "MSDS" : /jsa|job.?safety|sign/i.test(name) ? "Signed JSA"
+           : /\.(jpe?g|png|heic|webp)$/i.test(name) ? "Photo" : "Other" } };
+let docQueue = [], docKind = "tbt";
+S.drives = {};
+async function docDrive(kind = docKind){ if (S.drives[kind] !== undefined) return S.drives[kind]; S.drives[kind] = await libraryDrive(CONFIG.LISTS[DOCKIND[kind].lib]); return S.drives[kind]; }
+const docPrefixRe = kind => new RegExp(`^${DOCKIND[kind].pre}-\\d{4}-\\d+_([A-Za-z-]+)_`);
+const docGuess = (name, kind = docKind) => { const m = docPrefixRe(kind).exec(name), t = m && DOCKIND[kind].types.find(x => x.replace(/\s+/g, "-") === m[1]); return t || DOCKIND[kind].guess(name); };
 const docSafe = n => String(n).replace(/["*:<>?/\\|#%~&{}]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 120);
-const docsHtml = () => `<fieldset><legend>Documents</legend><div class="docs" id="docList"></div><div class="docs" id="docQueue"></div>
-  <div class="docadd"><select id="docType" aria-label="Type of document"><option value="">Type: from the file name</option>${TBT_DOC.map(t => `<option>${t}</option>`).join("")}</select>
+const docsHtml = (kind = docKind) => `<fieldset><legend>Documents</legend><div class="docs" id="docList"></div><div class="docs" id="docQueue"></div>
+  <div class="docadd"><select id="docType" aria-label="Type of document"><option value="">Type: from the file name</option>${DOCKIND[kind].types.map(t => `<option>${t}</option>`).join("")}</select>
   <label class="btn">📎 Add files<input type="file" id="docInput" multiple hidden accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,image/*"></label>
-  <span class="count">Agenda, information sheet or slides, and the scanned signed attendance sheet. Files are saved when you click Save.</span></div></fieldset>`;
+  <span class="count">${DOCKIND[kind].hint} Files are saved when you click Save.</span></div></fieldset>`;
 function renderDocQueue(){
   const el = $("#docQueue"); if (!el) return;
   el.innerHTML = docQueue.map((d, i) => `<span class="doc"><span class="ty">${esc(d.type)}</span><span>${esc(d.name)}${d.copy ? " <span class=count>(copy)</span>" : ""} <span class="count">— to upload</span></span><button type="button" data-rmd="${i}" aria-label="Don't upload">✕</button></span>`).join("");
   el.querySelectorAll("[data-rmd]").forEach(b => b.onclick = () => { docQueue.splice(+b.dataset.rmd, 1); renderDocQueue(); });
 }
-async function listDocs(title){
-  const d = await tbtDrive(); if (!d) return null;
+async function listDocs(title, kind = docKind){
+  const d = await docDrive(kind); if (!d) return null;
   try { return (await graph(`/drives/${d}/root:/${encodeURIComponent(title)}:/children?$expand=listItem($expand=fields)`)).value.filter(x => x.file); }
   catch(e){ if (isMissingList(e)) return []; throw e; }
 }
-const docType = x => x.listItem?.fields?.RecordType || docGuess(x.name);
+const docType = (x, kind = docKind) => x.listItem?.fields?.RecordType || docGuess(x.name, kind);
 async function loadDocs(title){
   const el = $("#docList"); if (!el) return;
   if (DEMO) { el.innerHTML = `<span class="count">Documents aren't saved in demo mode.</span>`; return; }
   if (!title) { el.innerHTML = ""; return; }
   el.innerHTML = `<span class="count">Loading documents…</span>`;
-  try { const list = await listDocs(title);
-    if (list === null) { el.innerHTML = `<span class="count">The ${esc(CONFIG.LISTS.tbtdocs)} library isn't set up yet (run setup kit v2.9, STEP 9).</span>`; return; }
+  const kind = docKind;
+  try { const list = await listDocs(title, kind);
+    if (list === null) { el.innerHTML = `<span class="count">The ${esc(CONFIG.LISTS[DOCKIND[kind].lib])} library isn't set up yet (run ${DOCKIND[kind].step}).</span>`; return; }
     if (!el.isConnected) return;
-    el.innerHTML = list.length ? list.map(x => `<span class="doc"><span class="ty">${esc(docType(x))}</span><a href="${esc(x.webUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a></span>`).join("") : `<span class="count">No documents uploaded yet.</span>`;
+    el.innerHTML = list.length ? list.map(x => `<span class="doc"><span class="ty">${esc(docType(x, kind))}</span><a href="${esc(x.webUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a></span>`).join("") : `<span class="count">No documents uploaded yet.</span>`;
   } catch(e){ el.innerHTML = `<span class="count">Couldn't read the documents: ${esc(e.message)}</span>`; }
 }
-async function uploadDocs(title){
+async function uploadDocs(title, kind = docKind){
   if (!docQueue.length) return { n:0, types:[] };
   if (DEMO) { const types = docQueue.map(d => d.type); docQueue = []; return { n:0, types }; }
-  const d = await tbtDrive(); if (!d) throw new Error(`the ${CONFIG.LISTS.tbtdocs} library isn't set up yet`);
+  const d = await docDrive(kind); if (!d) throw new Error(`the ${CONFIG.LISTS[DOCKIND[kind].lib]} library isn't set up yet`);
   let n = 0; const types = [];
   for (const q of docQueue){
     let blob = q.file, ctype = q.file?.type;
-    if (q.copy){ const src = await graph(`/drives/${d}/items/${q.copy}`); const r = await fetch(src["@microsoft.graph.downloadUrl"]); if (!r.ok) throw new Error(`couldn't copy ${q.name}`); blob = await r.blob(); ctype = src.file?.mimeType; }
-    const name = docSafe(`${title}_${q.type.replace(/\s+/g, "-")}_${q.name.replace(/^TBT-\d{4}-\d+_[A-Za-z-]+_/, "")}`);
+    if (q.copy){ const src = await graph(`/drives/${q.drive || d}/items/${q.copy}`); const r = await fetch(src["@microsoft.graph.downloadUrl"]); if (!r.ok) throw new Error(`couldn't copy ${q.name}`); blob = await r.blob(); ctype = src.file?.mimeType; }
+    const name = docSafe(`${title}_${q.type.replace(/\s+/g, "-")}_${q.name.replace(docPrefixRe(kind), "")}`);
     const up = await uploadToDrive(d, title, encodeURIComponent(name), blob, ctype || "application/octet-stream");
     try { await graph(`/drives/${d}/items/${up.id}/listItem/fields`, { method:"PATCH", body: JSON.stringify({ RecordType: q.type }) }); } catch(e){ console.warn("RecordType not set", e); }
     n++; types.push(q.type);
@@ -978,6 +1068,165 @@ async function tbtCopyFrom(id){
     list.filter(x => ["Agenda","Information sheet","Presentation"].includes(docType(x))).forEach(x => docQueue.push({ copy: x.id, name: x.name, type: docType(x) })); } catch(e){ console.warn(e); } }
   renderDocQueue();
   toast(`Copied from ${t.Title} (${brOf(t) || "no branch"}) — check the presenter and click Save`);
+}
+
+/* ================= JOB SAFETY ANALYSES (Phase 7) =================
+   One JSA per job (or per visit), on MJE's form FORM-CON-SMP-JSA. Each job step has a score before controls
+   (intrinsic) and after (residual): probability A–E × consequence 1–5 → H / S / M / L from the form's matrix.
+   A JSA is Draft until approved; workers sign the printed copy and its scan is uploaded as "Signed JSA". */
+const jsaApproved = j => j.JSAStatus === "Approved";
+const jsaLive = j => !["Superseded","Cancelled"].includes(j.JSAStatus);
+const jsaYears = () => [...new Set(S.jsa.map(j => (j.JSADate || "").slice(0, 4)).filter(Boolean).concat(YEAR))].sort().reverse();
+const jsaStatPill = s => { const c = { Draft:"p-warn", Approved:"p-ok" }[s]; return s ? `<span class="pill ${c || "p-grey"}">${esc(s)}</span>` : ""; };
+// One JSA's findings: steps still H or S after controls, ratings that disagree with the matrix, and what's missing before approval
+function jsaCheck(j){
+  const steps = jsaSteps(j), hiRes = [], off = [], gaps = [];
+  if (!steps.length) gaps.push("no job steps");
+  steps.forEach((x, i) => {
+    const ri = jsaRating(x.iP, x.iC), rr = jsaRating(x.rP, x.rC), res = x.rR || rr;
+    if (x.iR && ri && x.iR !== ri) off.push(`step ${i + 1} before controls (${x.iP}${x.iC} = ${ri}, written ${x.iR})`);
+    if (x.rR && rr && x.rR !== rr) off.push(`step ${i + 1} after controls (${x.rP}${x.rC} = ${rr}, written ${x.rR})`);
+    if (res === "H" || res === "S") hiRes.push(i + 1);
+    const miss = [!String(x.step || "").trim() && "step", !String(x.hazards || "").trim() && "hazards", !String(x.controls || "").trim() && "controls", !res && "score after controls"].filter(Boolean);
+    if (miss.length) gaps.push(`step ${i + 1}: ${miss.join(", ")}`);
+  });
+  return { steps, hiRes, off, gaps };
+}
+function jsaStats(y){
+  const yr = S.jsa.filter(j => (j.JSADate || "").startsWith(y) && j.JSAStatus !== "Cancelled");
+  return { yr, approved: yr.filter(jsaApproved), draft: S.jsa.filter(j => j.JSAStatus === "Draft"),
+    unsigned: S.jsa.filter(j => jsaApproved(j) && j.SignedCopyOnFile !== "Yes"), hi: yr.filter(j => jsaLive(j) && jsaCheck(j).hiRes.length),
+    off: yr.filter(j => jsaCheck(j).off.length) };
+}
+const jsaAttn = j => j.JSAStatus === "Draft" || (jsaApproved(j) && j.SignedCopyOnFile !== "Yes");
+function jsaFiltered(){ const f = S.filt.jsa, q = f.q.toLowerCase();
+  return S.jsa.filter(j => (!f.year || (j.JSADate || "").startsWith(f.year))
+    && (!f.status || (f.status === "attn" ? jsaAttn(j) : f.status === "hi" ? jsaLive(j) && jsaCheck(j).hiRes.length : j.JSAStatus === f.status))
+    && (!q || [j.Title, j.OriginalNo, j.Activity, j.Client, j.Site, j.QuoteNo, j.JobNo, j.CompletedBy, j.ApprovedBy, j.Crew, j.Branch, j.HazardousSubstances,
+      jsaSteps(j).map(x => [x.step, x.hazards, x.controls, x.by].join(" ")).join(" ")].join(" ").toLowerCase().includes(q))); }
+function viewRisks(){
+  const sub = S.filt.risks.sub;
+  const tabs = `<div class="bar chips"><button class="chip ${sub === "reg" ? "on" : ""}" data-rsk="reg">Risk registers <span>${S.risk.length}</span></button><button class="chip ${sub === "jsa" ? "on" : ""}" data-rsk="jsa">Job safety analyses <span>${S.jsa.filter(j => (j.JSADate || "").startsWith(YEAR) && j.JSAStatus !== "Cancelled").length} in ${YEAR}</span></button></div>`;
+  return sub === "jsa" ? viewJsa(tabs) : viewRisk(tabs);
+}
+function viewJsa(tabs){
+  if (S.missing.includes("jsa")) return `<div class="bar"><h2>Job Safety Analyses</h2></div>${tabs}<div class="banner err">The ${esc(CONFIG.LISTS.jsa)} list hasn't been set up on SharePoint yet. Run setup kit v3.0 (STEP 5), then refresh this page.</div>`;
+  const f = S.filt.jsa, y = f.year || YEAR, st = jsaStats(y), rows = sortRows(jsaFiltered(), "jsa"), many = branches().length > 1;
+  return `
+  <div class="bar"><h2>Job Safety Analyses</h2><span class="grow"></span>
+    <button class="btn" data-rpt="regjsa">🖨 Print register</button><button class="btn" data-act="csv:jsa">Export CSV</button><button class="btn primary" data-act="new:jsa">+ New JSA</button></div>
+  ${tabs}
+  <div class="grid kpis">
+    <div class="card kpi k-jsa"><div class="l">JSAs ${esc(y)}</div><div class="v">${st.yr.length}</div><div class="s">${st.approved.length} approved</div></div>
+    <div class="card kpi k-jsa ${st.draft.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="Draft"><div class="l">Awaiting approval</div><div class="v">${st.draft.length}</div><div class="s">drafts, any year</div></div>
+    <div class="card kpi k-jsa ${st.unsigned.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="attn"><div class="l">Signed copy not uploaded</div><div class="v">${st.unsigned.length}</div><div class="s">approved JSAs, any year</div></div>
+    <div class="card kpi k-jsa ${st.hi.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="hi"><div class="l">Still H or S after controls</div><div class="v">${st.hi.length}</div><div class="s">JSAs in ${esc(y)} with such a step${st.off.length ? ` · ${st.off.length} with scores ≠ matrix` : ""}</div></div>
+  </div>
+  <div class="bar">
+    <select class="f" data-f="jsa:year"><option value="">All years</option>${jsaYears().map(v => `<option ${v === f.year ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <select class="f" data-f="jsa:status">${opt(JSA_STATUS, f.status, "All statuses")}<option value="attn" ${f.status === "attn" ? "selected" : ""}>Needs attention (draft or not signed)</option><option value="hi" ${f.status === "hi" ? "selected" : ""}>Still H or S after controls</option></select>
+    <input type="search" id="q" placeholder="Search activity, client, site, quote, hazards…" value="${esc(f.q)}">
+    <span class="count">${rows.length} JSA${rows.length === 1 ? "" : "s"}</span></div>
+  <div class="tablewrap"><table><thead><tr>${th("jsa","Title","JSA no.")}${th("jsa","JSADate","Date")}${many ? th("jsa","Branch","Branch") : ""}${th("jsa","Client","Client / activity")}${th("jsa","QuoteNo","Quote / job")}<th>Steps</th>${th("jsa","CompletedBy","Completed by")}${th("jsa","ApprovedBy","Approved by")}${th("jsa","SignedCopyOnFile","Signed copy")}${th("jsa","JSAStatus","Status")}</tr></thead><tbody>
+  ${rows.map(j => { const c = jsaCheck(j);
+    return `<tr data-open="jsa:${j.id}"><td class="mono"><b>${esc(j.Title)}</b>${j.OriginalNo ? `<div class="count">paper ${esc(j.OriginalNo)}</div>` : ""}</td><td class="mono">${fmtDate(j.JSADate)}</td>${many ? `<td>${esc(brOf(j))}</td>` : ""}
+    <td class="clip"><div><b>${esc(j.Client || "")}</b>${j.Activity ? ` — ${esc(j.Activity)}` : ""}${j.Site ? `<br><span class="count">${esc(j.Site)}</span>` : ""}</div></td>
+    <td class="mono">${esc(j.QuoteNo || "")}${j.JobNo ? `<div>${esc(j.JobNo)}</div>` : ""}</td>
+    <td class="mono">${c.steps.length}${c.hiRes.length ? ` <span class="flag" title="Steps ${c.hiRes.join(", ")} are still H or S after controls">${c.hiRes.length} H/S</span>` : ""}${c.off.length ? ` <span class="flag" title="${esc(c.off.join("; "))}">≠ matrix</span>` : ""}</td>
+    <td>${esc(j.CompletedBy || "")}</td><td>${esc(j.ApprovedBy || "")}${j.ApprovedDate ? `<div class="count">${fmtDate(j.ApprovedDate)}</div>` : ""}</td>
+    <td>${jsaApproved(j) ? (j.SignedCopyOnFile === "Yes" ? `<span class="pill p-ok">On file</span>` : `<span class="pill p-bad">Missing</span>`) : ""}</td><td>${jsaStatPill(j.JSAStatus)}</td></tr>`; }).join("")}
+  </tbody></table>${rows.length ? "" : `<div class="empty">No JSAs match</div>`}</div>
+  <p class="count">Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form: probability A (common) – E (practically impossible) × consequence 1 (fatality) – 5 (report only) → H, S, M or L. Print an approved JSA from its form for the workers to sign, then upload the signed copy to it.</p>`;
+}
+
+/* ---- the JSA form: tick boxes, environment & manual handling, and the job steps editor ---- */
+let jsaRows = [];
+function jsaTicksHtml(v){
+  const box = (field, o) => `<label><input type="checkbox" data-tick="${field}" value="${esc(o)}" ${jsaList(v[field]).includes(o) ? "checked" : ""}>${esc(o)}</label>`;
+  const groups = Object.entries(JSA_TICKS).map(([field, g]) => {
+    const extra = jsaList(v[field]).filter(x => !g.opts.includes(x));          // values typed on an older form stay ticked
+    return `<div class="tg"><b>${g.label}</b>${[...g.opts, ...extra].map(o => box(field, o)).join("")}${g.other ? `<label>Other <input type="text" data-other="${g.other}" value="${esc(v[g.other] || "")}"></label>` : ""}</div>`; }).join("");
+  const env = `<div class="tg"><b>Potential environmental hazards</b>${JSA_ENV.map(o => box("EnvHazards", o)).join("")}</div>`;
+  const mh = `<div class="tg"><b>Manual handling</b>${JSA_MH.map(o => `<label><input type="radio" name="_mh" data-mh value="${o}" ${v.ManualHandling === o ? "checked" : ""}>${o === "NONE" ? "None" : o}</label>`).join("")}<span class="count">Put the code on each job step it applies to.</span></div>`;
+  return `<fieldset><legend>Permits, isolation, PPE & equipment</legend><div class="ticks">${groups}</div></fieldset>
+    <fieldset><legend>Environment & manual handling</legend><div class="ticks">${env}${mh}</div></fieldset>`;
+}
+const jsaMatrixHtml = () => `<details style="margin-top:8px"><summary class="count" style="cursor:pointer">Show the matrix (probability × consequence)</summary>
+  <div class="grid two" style="margin-top:6px"><table class="jmx"><thead><tr><th></th>${"ABCDE".split("").map(p => `<th title="${esc(JSA_P[p])}">${p}</th>`).join("")}</tr></thead>
+  <tbody>${[1,2,3,4,5].map(c => `<tr><th title="${esc(JSA_C[c])}">${c}</th>${JSA_MX[c].split("").map(r => `<td>${jsaPill(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+  <div class="count">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}</div></div></details>`;
+function jsaStepHtml(x, i){
+  const sel = (k, base) => { const cur = String(x[k] ?? ""), list = !cur || base.map(String).includes(cur) ? base : [...base, cur];     // keep a value written on an older form
+    return `<select data-sk="${k}"><option value=""></option>${list.map(o => `<option ${cur === String(o) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
+  const score = (pre, label) => { const m = jsaRating(x[pre + "P"], x[pre + "C"]), r = x[pre + "R"] || m;
+    return `<span class="g"><label>${label}${sel(pre + "P", "ABCDE".split(""))}</label><label>&nbsp;${sel(pre + "C", [1,2,3,4,5])}</label><label>&nbsp;${sel(pre + "R", JSA_RATINGS)}</label>${r && m && r !== m ? `<span class="flag" title="The matrix gives ${m} for ${x[pre + "P"]}${x[pre + "C"]}">≠ ${m}</span>` : ""}</span>`; };
+  return `<div class="jstep" data-i="${i}"><span class="no">${i + 1}.</span>
+    <label>Job step<textarea data-sk="step">${esc(x.step || "")}</textarea></label>
+    <label>Potential hazards<textarea data-sk="hazards">${esc(x.hazards || "")}</textarea></label>
+    <span></span><label style="grid-column:2/4">Recommended action or procedure<textarea data-sk="controls">${esc(x.controls || "")}</textarea></label>
+    <div class="sc">${score("i", "Before controls")}${score("r", "After controls")}<label>By who<input data-sk="by" value="${esc(x.by || "")}"></label>
+      <span class="tools"><button type="button" data-smv="-1" title="Move up" aria-label="Move step up">↑</button><button type="button" data-smv="1" title="Move down" aria-label="Move step down">↓</button><button type="button" data-sdel title="Remove step" aria-label="Remove step">✕</button></span></div></div>`;
+}
+function renderJsaSteps(){
+  const el = $("#jsaSteps"); if (!el) return;
+  el.innerHTML = jsaRows.length ? jsaRows.map(jsaStepHtml).join("") : `<div class="empty">No steps yet — add the first one.</div>`;
+}
+// read the editor back into jsaRows (and keep a rating the user picked unless P or C just changed)
+function jsaReadStep(el, changed){
+  const i = +el.closest(".jstep").dataset.i, x = jsaRows[i]; if (!x) return;
+  const k = el.dataset.sk; x[k] = el.value;
+  if (/^[ir][PC]$/.test(k)){ const pre = k[0], m = jsaRating(x[pre + "P"], x[pre + "C"]); if (m) x[pre + "R"] = m;
+    const row = el.closest(".jstep"), r = row.querySelector(`[data-sk=${pre}R]`); if (r && m) r.value = m; }
+  if (changed) renderJsaSteps();
+}
+// tick boxes, radio and steps → the hidden fields that are saved
+function jsaSync(){
+  Object.keys(JSA_TICKS).concat("EnvHazards").forEach(field => { const el = $(`[name=${field}]`); if (el) el.value = [...document.querySelectorAll(`[data-tick="${field}"]:checked`)].map(c => c.value).join("; "); });
+  document.querySelectorAll("[data-other]").forEach(o => { const el = $(`[name=${o.dataset.other}]`); if (el) el.value = o.value.trim(); });
+  const mh = document.querySelector("[data-mh]:checked"); $("[name=ManualHandling]").value = mh ? mh.value : "";
+  const clean = jsaRows.map(x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, String(v ?? "").trim()]).filter(([, v]) => v))).filter(x => Object.keys(x).length);
+  $("[name=Steps]").value = clean.length ? JSON.stringify(clean) : "";
+}
+function jsaBindForm(item){
+  renderJsaSteps();
+  const box = $("#jsaSteps");
+  box.oninput = e => { if (e.target.dataset.sk) jsaReadStep(e.target, false); };
+  box.onchange = e => { if (e.target.dataset.sk) jsaReadStep(e.target, e.target.tagName === "SELECT"); };
+  box.onclick = e => { const b = e.target.closest("button"); if (!b) return; const i = +b.closest(".jstep").dataset.i;
+    if (b.dataset.smv){ const j = i + +b.dataset.smv; if (j < 0 || j >= jsaRows.length) return; [jsaRows[i], jsaRows[j]] = [jsaRows[j], jsaRows[i]]; renderJsaSteps(); }
+    if (b.hasAttribute("data-sdel")){ const x = jsaRows[i]; if ((x.step || x.hazards || x.controls) && !confirm(`Remove step ${i + 1}?`)) return; jsaRows.splice(i, 1); renderJsaSteps(); } };
+  $("#jsaAdd").onclick = () => { jsaRows.push({}); renderJsaSteps(); const last = [...document.querySelectorAll("#jsaSteps .jstep")].pop(); last?.querySelector("textarea")?.focus(); };
+  $("#docInput").onchange = e => { const ty = $("#docType").value; [...e.target.files].forEach(f => docQueue.push({ file:f, name:f.name, type: ty || docGuess(f.name, "jsa") })); e.target.value = ""; renderDocQueue(); };
+  loadDocs(item?.Title);
+  $("#dlgBody").oninput = e => { if (e.target.name === "JSAStatus" && e.target.value === "Approved") jsaApproveFields(); };
+  if ($("#jsaCopy")) $("#jsaCopy").onchange = e => e.target.value && jsaCopyFrom(e.target.value);
+  $("#jsaApprove") && ($("#jsaApprove").onclick = () => { jsaSync(); const c = jsaCheck({ Steps: $("[name=Steps]").value });
+    if (c.gaps.length) return toast("Not ready to approve — " + c.gaps.slice(0, 4).join("; ") + (c.gaps.length > 4 ? ` (+${c.gaps.length - 4} more)` : ""));
+    $("[name=JSAStatus]").value = "Approved"; jsaApproveFields(true); toast("Approved — click Save to record it"); });
+  if (item) $("#jsaPrint").onclick = () => openReportFor("jsarec", { jsa:item.id });
+  if (item) $("#raiseImp").onclick = () => raiseImprovement("jsa", item);
+}
+// Approve button: the person approving (signed in) and today. Choosing "Approved" in Status only fills blanks.
+function jsaApproveFields(force){
+  const by = $("[name=ApprovedBy]"), on = $("[name=ApprovedDate]");
+  if (force) by.value = account?.name || by.value; else if (!by.value) by.value = account?.name || "";
+  if (force || !on.value) on.value = TODAY;
+}
+// New JSA: start from an earlier one (same kind of work) — copies the tick boxes, hazardous substances and steps, not the dates or sign-off
+function jsaCopyFrom(id){
+  const j = (S._full?.jsa || S.jsa).find(x => String(x.id) === String(id)); if (!j) return;
+  Object.keys(JSA_TICKS).concat("EnvHazards").forEach(field => { const on = jsaList(j[field]); document.querySelectorAll(`[data-tick="${field}"]`).forEach(c => c.checked = on.includes(c.value));
+    const extra = on.filter(o => ![...document.querySelectorAll(`[data-tick="${field}"]`)].some(c => c.value === o));
+    if (extra.length){ const grp = document.querySelector(`[data-tick="${field}"]`)?.closest(".tg"); extra.forEach(o => grp?.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-tick="${field}" value="${esc(o)}" checked>${esc(o)}</label>`)); } });
+  document.querySelectorAll("[data-other]").forEach(o => o.value = j[o.dataset.other] || "");
+  document.querySelectorAll("[data-mh]").forEach(r => r.checked = r.value === j.ManualHandling);
+  [["HazardousSubstances", j.HazardousSubstances], ["Client", j.Client], ["Site", j.Site]].forEach(([n, v]) => { const el = $(`[name=${n}]`); if (el && v && !el.value) el.value = v; });
+  jsaRows = jsaSteps(j).map(x => ({ ...x })); renderJsaSteps();
+  toast(`Copied ${jsaRows.length} step${jsaRows.length === 1 ? "" : "s"} from ${j.Title} — check them against this job and click Save`);
+}
+// Link from the Service Hub: #new-jsa?job=…&quote=…&client=…&site=…&activity=…&branch=…
+function jsaPrefillFromLink(p){
+  return { JobNo: p.get("job") || "", QuoteNo: p.get("quote") || "", Client: p.get("client") || "", Site: p.get("site") || "", Activity: p.get("activity") || "", Branch: p.get("branch") || "" };
 }
 
 /* ================= REPORTS ================= */
@@ -1073,13 +1322,13 @@ function rptNote(ym){ try { return localStorage.getItem(rptNoteKey(ym)) || ""; }
 const RPT_GROUPS = [
   ["For the MD", [["hse","Monthly HSE report"],["trend","Incident trends"]]],
   ["Planning & follow-up", [["ahead","Lookahead"],["ca","Corrective actions"],["run","Test & tag run sheet"]]],
-  ["Records", [["inc","Incident report"],["tbtrec","Toolbox talk record"],["trnrec","Training record"],["assets","Assets & fleet"],["leglog","Legislation log"]]],
-  ["Registers", [["reginc","Incident register"],["regimp","Improvement register"],["regobs","Task & observations"],["regrisk","Risk register"],["regtrn","Training matrix"],["regtt","Test & tag register"],["regins","Inspection program"],["regaud","Internal audit schedule"],["regtbt","Toolbox talks"]]]];
+  ["Records", [["inc","Incident report"],["jsarec","Job safety analysis"],["tbtrec","Toolbox talk record"],["trnrec","Training record"],["assets","Assets & fleet"],["leglog","Legislation log"]]],
+  ["Registers", [["reginc","Incident register"],["regimp","Improvement register"],["regobs","Task & observations"],["regrisk","Risk register"],["regtrn","Training matrix"],["regtt","Test & tag register"],["regins","Inspection program"],["regaud","Internal audit schedule"],["regtbt","Toolbox talks"],["regjsa","JSA register"]]]];
 function viewReports(){
   const f = S.filt.rpt;
   if (!f.month) f.month = defaultRptMonth();
   const tabs = `<div class="rgroups noprint">${RPT_GROUPS.map(([g, list]) => `<div class="rgroup"><span class="rgl">${g}</span><div class="chips">${list.map(([k, l]) => `<button class="chip ${f.sub === k ? "on" : ""}" data-rsub="${k}">${l}</button>`).join("")}</div></div>`).join("")}</div>`;
-  const other = { inc:viewIncReport, ahead:viewLookahead, ca:viewCaReport, trend:viewTrendReport, run:viewRunSheet, trnrec:viewTrainingRecord, assets:viewAssetReport, leglog:viewLegLog, reginc:viewRegInc, regimp:viewRegImp, regrisk:viewRegRisk, regtrn:viewRegTrn, regtt:viewRegTT, regins:viewRegIns, regobs:viewRegObs, regaud: tb => viewRegIns(tb, "aud"), tbtrec:viewTbtRecord, regtbt:viewRegTbt }[f.sub];
+  const other = { inc:viewIncReport, ahead:viewLookahead, ca:viewCaReport, trend:viewTrendReport, run:viewRunSheet, trnrec:viewTrainingRecord, assets:viewAssetReport, leglog:viewLegLog, reginc:viewRegInc, regimp:viewRegImp, regrisk:viewRegRisk, regtrn:viewRegTrn, regtt:viewRegTT, regins:viewRegIns, regobs:viewRegObs, regaud: tb => viewRegIns(tb, "aud"), tbtrec:viewTbtRecord, regtbt:viewRegTbt, jsarec:viewJsaRecord, regjsa:viewRegJsa }[f.sub];
   if (other) return other(tabs);
   const months = []; let m = ymOf(TODAY); for (let k = 0; k < 24; k++){ months.push(m); m = prevYm(m); }
   return `<div class="bar noprint"><h2>Reports</h2><span class="grow"></span>
@@ -1684,16 +1933,17 @@ function viewTbtRecord(tabs){
   <section><h2>Other business</h2>${txt("Incidents / injuries reported", t.IncidentsReported)}${txt("Other business", t.OtherBusiness)}${txt("Actions arising", t.ActionsArising)}
     ${t.LinkedImprovement ? `<h3>Linked improvement ${esc(t.LinkedImprovement)}</h3>${imp ? `<p class="rk">${esc(imp.NatureOfImprovement || "")} — ${esc(imp.ActionedBy || "not assigned")}, ${esc(imp.ImprovementStatus || "")}${imp.TargetDate ? ", due " + fmtDate(imp.TargetDate) : ""}</p>` : `<p class="rk">${esc(t.LinkedImprovement)} wasn't found in the Improvement register.</p>`}` : ""}
     ${t.Remarks ? txt("Remarks", t.Remarks) : ""}</section>
-  <section><h2>Documents on file</h2><div id="rptDocs" data-title="${esc(t.Title)}"><span class="rk">Loading documents…</span></div></section>
+  <section><h2>Documents on file</h2><div id="rptDocs" data-kind="tbt" data-title="${esc(t.Title)}"><span class="rk">Loading documents…</span></div></section>
   <footer class="rf">${esc(BRAND.SHORT)} Safety Hub · Toolbox talks · ${esc(t.Title)}. Attendance is recorded on the signed paper sheet kept with this talk; the Hub holds the head count only.</footer>
 </article>`;
 }
 async function loadReportDocs(el){
   const show = h => { if (el.isConnected) el.innerHTML = h; };
   if (DEMO) return show(`<span class="rk">Documents aren't available in demo mode.</span>`);
-  try { const list = await listDocs(el.dataset.title);
-    if (list === null) return show(`<span class="rk">The ${esc(CONFIG.LISTS.tbtdocs)} library isn't set up yet.</span>`);
-    show(list.length ? `<table class="rtab sm"><thead><tr><th style="width:140px">Type</th><th>File</th></tr></thead><tbody>${list.sort((a, b) => TBT_DOC.indexOf(docType(a)) - TBT_DOC.indexOf(docType(b))).map(x => `<tr><td>${esc(docType(x))}</td><td><a href="${esc(x.webUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a></td></tr>`).join("")}</tbody></table>` : `<p class="rk">No documents uploaded for this talk.</p>`);
+  const kind = el.dataset.kind || "tbt", types = DOCKIND[kind].types;
+  try { const list = await listDocs(el.dataset.title, kind);
+    if (list === null) return show(`<span class="rk">The ${esc(CONFIG.LISTS[DOCKIND[kind].lib])} library isn't set up yet.</span>`);
+    show(list.length ? `<table class="rtab sm"><thead><tr><th style="width:140px">Type</th><th>File</th></tr></thead><tbody>${list.sort((a, b) => types.indexOf(docType(a, kind)) - types.indexOf(docType(b, kind))).map(x => `<tr><td>${esc(docType(x, kind))}</td><td><a href="${esc(x.webUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a></td></tr>`).join("")}</tbody></table>` : `<p class="rk">No documents uploaded for this ${kind === "jsa" ? "JSA" : "talk"}.</p>`);
   } catch(e){ show(`<p class="rk">Couldn't read the documents: ${esc(e.message)}</p>`); }
 }
 function viewRegTbt(tabs){
@@ -1712,6 +1962,67 @@ function viewRegTbt(tabs){
     ${log.map(t => `<tr data-open="tbt:${esc(t.id)}"><td class="mono">${esc(t.Title)}</td><td class="mono">${fmtDate(t.MeetingDate)}</td>${many ? `<td>${esc(brOf(t))}</td>` : ""}<td>${esc(t.Topic)}${t.TopicCategory ? `<div class="sm">${esc(t.TopicCategory)}</div>` : ""}</td><td>${esc(t.Presenter)}${t.PresenterDept ? `<div class="sm">${esc(t.PresenterDept)}</div>` : ""}</td>
       <td class="n">${t.AttendeeCount ?? ""}</td><td>${tbtHeld(t) ? (t.AttendanceSheetSigned === "Yes" ? "on file" : `<span class="late">missing</span>`) : ""}</td><td class="sm">${esc(t.ActionsArising)}${t.LinkedImprovement ? `<div>${esc(t.LinkedImprovement)}</div>` : ""}</td><td>${esc(t.TalkStatus)}</td></tr>`).join("")}</tbody></table>` : `<p class="rk">No toolbox talks recorded in ${esc(y)}.</p>`}</section>
   <footer class="rf">Source: Toolbox talks register. One talk is expected each month for each branch; a month counts as missed once it has ended with no talk held (months before the first talk on record aren't counted). Attendance is the signed paper sheet kept with each talk.</footer></article>${landscapeTip}`;
+}
+
+/* ---------------- job safety analysis: the printed form for signing, and the register ---------------- */
+const jsaSorted = () => [...S.jsa].sort((a, b) => (b.JSADate || "").localeCompare(a.JSADate || "") || String(b.Title).localeCompare(String(a.Title), undefined, { numeric:true }));
+function viewJsaRecord(tabs){
+  const f = S.filt.rpt, list = jsaSorted();
+  if (!list.length) return `<div class="bar noprint"><h2>Reports</h2></div>${tabs}${missingNote(["jsa"])}<div class="card"><div class="empty">No JSAs recorded yet.</div></div>`;
+  const j = list.find(x => String(x.id) === String(f.jsa)) || list[0]; f.jsa = j.id;
+  const v = x => (x === "" || x == null) ? `<span class="nil">—</span>` : esc(x);
+  const kv = (label, x, cls = "") => `<div class="kv ${cls}"><span>${label}</span><b>${v(x)}</b></div>`;
+  const c = jsaCheck(j), many = branches().length > 1;
+  const tick = (field, g) => { const on = jsaList(j[field]), extra = on.filter(x => !g.opts.includes(x));
+    return `<div style="display:block;border:0"><h3>${g.label}</h3>${[...g.opts, ...extra].map(o => `<div><span>${esc(o)}</span><span class="jx">${on.includes(o) ? "X" : ""}</span></div>`).join("")}${g.other ? `<div><span>Other: ${v(j[g.other])}</span><span class="jx">${j[g.other] ? "X" : ""}</span></div>` : ""}</div>`; };
+  const env = jsaList(j.EnvHazards);
+  const score = (x, pre) => { const m = jsaRating(x[pre + "P"], x[pre + "C"]), r = x[pre + "R"] || m;
+    return `${esc(x[pre + "P"] || "")}${esc(x[pre + "C"] || "")} ${jsaPill(r)}${r && m && r !== m ? `<div class="sm late">matrix: ${m}</div>` : ""}`; };
+  const crew = String(j.Crew || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const signRows = [...crew, ...Array(Math.max(3, 8 - crew.length)).fill("")];
+  return rptBar(`<label class="count" for="rptJsa">JSA</label><select class="f" id="rptJsa" style="max-width:440px">${list.map(x => `<option value="${esc(x.id)}" ${x === j ? "selected" : ""}>${esc(x.Title)} · ${fmtDate(x.JSADate)}${many ? " · " + esc(brOf(x)) : ""} · ${esc(x.Client || "")} — ${esc(x.Activity || "")}</option>`).join("")}</select><button class="btn" data-open="jsa:${esc(j.id)}">Edit JSA</button>`, `${BRAND.SHORT} JSA ${j.Title}`) + tabs + `
+  <article class="rpt" id="rpt">
+  <header class="rh">${mjeLogoFull()}<div class="grow"><h1>Job Safety Analysis</h1><div class="rm">${esc(j.Title)}${j.OriginalNo ? ` · paper no. ${esc(j.OriginalNo)}` : ""}${many ? " · " + esc(brOf(j)) : ""}</div>
+    <div class="rmeta">SMP form FORM-CON-SMP-JSA · printed ${fmtDate(TODAY)}${account?.name ? " by " + esc(account.name) : ""}</div></div>
+    <div class="rbadges"><span class="rb st">${v(j.JSAStatus)}</span>${c.hiRes.length ? `<span class="rb">${c.hiRes.length} step${c.hiRes.length === 1 ? "" : "s"} H/S after controls</span>` : ""}</div></header>
+  ${j.JSAStatus === "Draft" ? `<div class="rflag">Draft — not approved yet. Work shouldn't start on this JSA until it is reviewed and approved.${c.gaps.length ? " Still needed: " + esc(c.gaps.join("; ")) + "." : ""}</div>` : ""}
+  ${["Superseded","Cancelled"].includes(j.JSAStatus) ? `<div class="rflag">This JSA is ${esc(j.JSAStatus.toLowerCase())} — don't use it for work.</div>` : ""}
+  ${c.off.length ? `<div class="rflag">Ratings that don't match the matrix: ${esc(c.off.join("; "))}.</div>` : ""}
+  <section><div class="kvs four">${kv("Title / activity", j.Activity, "w2")}${kv("Date", fmtDate(j.JSADate))}${kv("JSA number", j.Title)}
+    ${kv("Contractor / client", j.Client)}${kv("Project / site", j.Site, "w2")}${kv("Quote / job", [j.QuoteNo, j.JobNo].filter(Boolean).join(" · "))}
+    ${kv("Analysis completed by", j.CompletedBy)}${kv("Reviewed / approved by", j.ApprovedBy)}${kv("Approved on", fmtDate(j.ApprovedDate))}${kv("Branch", brOf(j))}</div></section>
+  <section><h2>Permits, isolation, PPE &amp; equipment</h2><div class="jtick">${Object.entries(JSA_TICKS).map(([field, g]) => tick(field, g)).join("")}</div></section>
+  <section class="r2"><div><h2>Potential environmental hazards</h2><div class="jtick" style="grid-template-columns:1fr">${JSA_ENV.map(o => `<div><span>${esc(o)}</span><span class="jx">${env.includes(o) ? "X" : ""}</span></div>`).join("")}</div>
+      <h3>Manual handling</h3><p class="rk">${v(j.ManualHandling === "NONE" ? "None" : j.ManualHandling)}</p></div>
+    <div><h2>Hazardous materials / substances</h2><p class="txt">${v(j.HazardousSubstances)}</p><p class="sm">Attach an MSDS for each.</p></div></section>
+  <section><h2>Sequence of basic job steps <small>${c.steps.length} step${c.steps.length === 1 ? "" : "s"}</small></h2>
+    ${c.steps.length ? `<table class="rtab jsat"><thead><tr><th style="width:18px">#</th><th style="width:20%">Job step</th><th style="width:20%">Potential hazards</th><th style="width:58px">Before controls</th><th>Recommended action or procedure</th><th style="width:58px">After controls</th><th style="width:13%">By who</th></tr></thead><tbody>
+    ${c.steps.map((x, i) => `<tr><td>${i + 1}</td><td class="txt">${esc(x.step || "")}</td><td class="txt">${esc(x.hazards || "")}</td><td>${score(x, "i")}</td><td class="txt">${esc(x.controls || "")}</td><td>${score(x, "r")}</td><td class="txt">${esc(x.by || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="rk">No job steps recorded.</p>`}</section>
+  <section class="r2"><div><h2>Matrix</h2><table class="rtab jsat" style="width:auto"><thead><tr><th></th>${"ABCDE".split("").map(p => `<th style="text-align:center">${p}</th>`).join("")}</tr></thead>
+      <tbody>${[1,2,3,4,5].map(n => `<tr><th>${n}</th>${JSA_MX[n].split("").map(r => `<td style="text-align:center">${jsaPill(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="sm">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br><br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}</div></section>
+  <section class="sign"><h2>Sign off <small>everyone on the job reads the JSA and signs before work starts</small></h2><table class="rtab jsat"><thead><tr><th>Name</th><th style="width:34%">Signature</th><th style="width:18%">Date</th></tr></thead>
+    <tbody>${signRows.map(n => `<tr><td style="height:26px">${esc(n)}</td><td></td><td></td></tr>`).join("")}</tbody></table>
+    <table class="rtab jsat" style="margin-top:10px"><tbody><tr><th style="width:22%">Reviewed / approved by</th><td style="height:26px">${esc(j.ApprovedBy || "")}</td><td style="width:34%"></td><td style="width:18%">${j.ApprovedDate ? fmtDate(j.ApprovedDate) : ""}</td></tr>
+      <tr><th>Client rep</th><td style="height:26px"></td><td></td><td></td></tr></tbody></table></section>
+  ${j.Remarks ? `<section><h2>Remarks</h2><p class="txt">${esc(j.Remarks)}</p></section>` : ""}
+  <section class="noprint"><h2>Documents on file</h2><div id="rptDocs" data-kind="jsa" data-title="${esc(j.Title)}"><span class="rk">Loading documents…</span></div></section>
+  <footer class="rf">${esc(BRAND.SHORT)} Safety Hub · Job Safety Analysis ${esc(j.Title)} · based on FORM-CON-SMP-JSA Rev 1B · uncontrolled if printed. Upload the signed copy to this JSA in the Hub.</footer>
+</article>`;
+}
+function viewRegJsa(tabs){
+  const f = S.filt.jsa, rows = jsaFiltered().sort((a, b) => (a.JSADate || "").localeCompare(b.JSADate || "") || String(a.Title).localeCompare(String(b.Title), undefined, { numeric:true }));
+  const y = f.year || YEAR, st = jsaStats(y), many = branches().length > 1;
+  const what = [f.year || "all years", f.status === "attn" ? "needing attention" : f.status === "hi" ? "still H or S after controls" : f.status ? f.status.toLowerCase() : "", f.q ? `matching “${f.q}”` : ""].filter(Boolean).join(" · ");
+  return rptBar(`<select class="f" data-f="jsa:year"><option value="">All years</option>${jsaYears().map(o => `<option ${o === f.year ? "selected" : ""}>${o}</option>`).join("")}</select><select class="f" data-f="jsa:status">${opt(JSA_STATUS, f.status, "All statuses")}<option value="attn" ${f.status === "attn" ? "selected" : ""}>Needs attention</option><option value="hi" ${f.status === "hi" ? "selected" : ""}>Still H or S after controls</option></select>`, `${BRAND.SHORT} JSA Register ${f.year || ""}`.trim()) + tabs + missingNote(["jsa"]) + `
+  <article class="rpt" id="rpt">${rptHead("Job Safety Analysis Register", esc(what), `${rows.length} JSA${rows.length === 1 ? "" : "s"}`)}
+  <section><div class="rts">${rtile(`JSAs ${esc(y)}`, st.yr.length, `${st.approved.length} approved`)}${rtile("Awaiting approval", st.draft.length, "drafts, any year", st.draft.length ? "bad" : "")}${rtile("Signed copy not uploaded", st.unsigned.length, "approved, any year", st.unsigned.length ? "bad" : "")}${rtile("Still H or S after controls", st.hi.length, `JSAs in ${esc(y)}`, st.hi.length ? "bad" : "")}</div></section>
+  <section>${rows.length ? `<table class="rtab reg"><thead><tr><th style="width:84px">JSA no.</th><th style="width:66px">Date</th>${many ? "<th>Branch</th>" : ""}<th>Client / activity</th><th style="width:70px">Quote / job</th><th class="n" style="width:40px">Steps</th><th style="width:52px">H/S after</th><th>Completed by</th><th>Approved by</th><th style="width:54px">Signed</th><th style="width:66px">Status</th></tr></thead><tbody>
+    ${rows.map(j => { const c = jsaCheck(j); return `<tr data-open="jsa:${esc(j.id)}"><td class="mono">${esc(j.Title)}${j.OriginalNo ? `<div class="sm">paper ${esc(j.OriginalNo)}</div>` : ""}</td><td class="mono">${fmtDate(j.JSADate)}</td>${many ? `<td>${esc(brOf(j))}</td>` : ""}
+      <td><b>${esc(j.Client || "")}</b>${j.Activity ? ` — ${esc(j.Activity)}` : ""}${j.Site ? `<div class="sm">${esc(j.Site)}</div>` : ""}</td><td class="mono">${esc(j.QuoteNo || "")}${j.JobNo ? `<div class="sm">${esc(j.JobNo)}</div>` : ""}</td>
+      <td class="n">${c.steps.length}</td><td>${c.hiRes.length ? `<span class="late">${c.hiRes.join(", ")}</span>` : ""}${c.off.length ? `<div class="sm late">≠ matrix</div>` : ""}</td><td>${esc(j.CompletedBy || "")}</td><td>${esc(j.ApprovedBy || "")}${j.ApprovedDate ? `<div class="sm">${fmtDate(j.ApprovedDate)}</div>` : ""}</td>
+      <td>${jsaApproved(j) ? (j.SignedCopyOnFile === "Yes" ? "on file" : `<span class="late">missing</span>`) : ""}</td><td>${esc(j.JSAStatus || "")}</td></tr>`; }).join("")}</tbody></table>` : `<p class="rk">No JSAs match.</p>`}</section>
+  <footer class="rf">Source: Job Safety Analysis register, with the filters on the JSAs screen. "H/S after" lists the steps still rated H or S once controls are in place. Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form (probability A–E × consequence 1–5).</footer></article>${landscapeTip}`;
 }
 
 /* ---------------- printable task & observation register ---------------- */
@@ -1743,6 +2054,7 @@ function bindReports(){
   const n = $("#rptNote"); if (n) n.oninput = () => { try { localStorage.setItem(rptNoteKey(f.month), n.innerText.trim()); } catch {} };
   const ri = $("#rptInc"); if (ri) ri.onchange = () => { f.inc = ri.value; render(); };
   const rtb = $("#rptTbt"); if (rtb) rtb.onchange = () => { f.tbt = rtb.value; render(); };
+  const rjs = $("#rptJsa"); if (rjs) rjs.onchange = () => { f.jsa = rjs.value; render(); };
   const rd = $("#rptDocs"); if (rd) loadReportDocs(rd);
   const ph = $("#rptPhotos"); if (ph) loadReportPhotos(ph);
   const dd = $("#rptDays"); if (dd) dd.onchange = () => { f.days = +dd.value; render(); };
@@ -1765,10 +2077,10 @@ async function printReport(title){
   const t = document.title; document.title = title; window.print(); document.title = t;
 }
 
-const FORMS = { inc:INC_FORM, imp:IMP_FORM, risk:RISK_FORM, rev:REV_FORM, eq:EQ_FORM, tt:TT_FORM, staff:STAFF_FORM, course:COURSE_FORM, trn:TRN_FORM, area:AREA_FORM, ins:INS_FORM, leg:LEG_FORM, obs:OBS_FORM, tbt:TBT_FORM };
+const FORMS = { inc:INC_FORM, imp:IMP_FORM, risk:RISK_FORM, rev:REV_FORM, eq:EQ_FORM, tt:TT_FORM, staff:STAFF_FORM, course:COURSE_FORM, trn:TRN_FORM, area:AREA_FORM, ins:INS_FORM, leg:LEG_FORM, obs:OBS_FORM, tbt:TBT_FORM, jsa:JSA_FORM };
 const USER_TITLE = new Set(["rev","staff","course","area","leg","trn"]);
-const NAMES = { inc:"Incident", imp:"Improvement", risk:"Risk", rev:"Review item", eq:"Equipment item", tt:"Test", staff:"Staff member", course:"Course", trn:"Training record", area:"Inspection area", ins:"Inspection", leg:"Legislation", obs:"Observation", tbt:"Toolbox talk" };
-const FILE_NAMES = { inc:"Incident_Register", imp:"Improvement_Register", risk:"Risk_Registers", rev:"Risk_Review_Schedule", eq:"Equipment_Register", tt:"Test_and_Tag", staff:"Staff", course:"Courses", trn:"Training_Records", area:"Inspection_Areas", ins:"Inspections_and_Audits", leg:"Legislation_Register", obs:"Task_and_Observation_Register", tbt:"Toolbox_Talks" };
+const NAMES = { inc:"Incident", imp:"Improvement", risk:"Risk", rev:"Review item", eq:"Equipment item", tt:"Test", staff:"Staff member", course:"Course", trn:"Training record", area:"Inspection area", ins:"Inspection", leg:"Legislation", obs:"Observation", tbt:"Toolbox talk", jsa:"JSA" };
+const FILE_NAMES = { inc:"Incident_Register", imp:"Improvement_Register", risk:"Risk_Registers", rev:"Risk_Review_Schedule", eq:"Equipment_Register", tt:"Test_and_Tag", staff:"Staff", course:"Courses", trn:"Training_Records", area:"Inspection_Areas", ins:"Inspections_and_Audits", leg:"Legislation_Register", obs:"Task_and_Observation_Register", tbt:"Toolbox_Talks", jsa:"Job_Safety_Analyses" };
 const NUMERIC = new Set(Object.values(FORMS).flat().flatMap(s => s[1]).filter(f => f[2]==="number").map(f => f[0]));
 
 /* ---------------- derived ---------------- */
@@ -1798,7 +2110,7 @@ function render(){
   const banner = DEMO ? `<div class="banner">Demo mode — showing the existing registers as sample data. Changes are kept only until you refresh. Add the app registration details to CONFIG to connect to SharePoint.</div>` : "";
   const tb = S.tile && S.view !== "dash" ? `<div class="filterbar" style="--fbc:var(--c-${GO_LABEL[S.tile][1]})"><span class="ft">Showing from dashboard:</span> <b>${esc(GO_LABEL[S.tile][0])}</b><span class="grow"></span><button class="fchip" data-clearall="1">✕ Clear filter</button></div>` : "";
   const brBanner = S.branch ? `<div class="filterbar" style="--fbc:var(--c-rev)"><span class="ft">Branch:</span> <b>${esc(S.branch)}</b>${S.branch === headOffice() ? ` <span class="count">head office — includes records with no branch</span>` : ""}<span class="grow"></span>${allBranchesOK() ? `<button class="fchip" id="brAll">Show all branches</button>` : ""}</div>` : "";
-  $("#main").innerHTML = banner + brBanner + tb + inBranch(() => ({ dash:viewDash, inc:viewInc, imp:viewImp, risk:viewRisk, assets:viewAssets, training:viewTraining, comp:viewCompliance, rpt:viewReports, staff:viewStaff }[S.view])());
+  $("#main").innerHTML = banner + brBanner + tb + inBranch(() => ({ dash:viewDash, inc:viewInc, imp:viewImp, risk:viewRisks, assets:viewAssets, training:viewTraining, comp:viewCompliance, rpt:viewReports, staff:viewStaff }[S.view])());
   if ($("#brAll")) $("#brAll").onclick = () => { $("#brSel").value = ""; $("#brSel").onchange(); };
   bindView(); bindReports();
 }
@@ -1838,6 +2150,7 @@ function viewDash(){
   const obsOn = !S.missing.includes("obs"), obsOpenN = S.obs.filter(obsOpen).length, obsOver = S.obs.filter(obsOverdue).length,
         obsRev = S.obs.filter(o => ["overdue","none"].includes(obsRevState(o))).length;
   const legOn = !S.missing.includes("leg"), legDueN = S.leg.filter(r => legState(r) !== "ok").length;
+  const jsaOn = !S.missing.includes("jsa"), jsaSt = jsaOn ? jsaStats(YEAR) : null, jsaNeed = jsaOn ? jsaSt.draft.length + jsaSt.unsigned.length : 0;
   const tbtOn = !S.missing.includes("tbt"), tbt = tbtStats(YEAR), tbtNot = tbt.thisM.filter(([, m]) => !["held","sched"].includes(m.state)), tbtFirst = tbtFirstYm();
 
   return `
@@ -1855,6 +2168,7 @@ function viewDash(){
     ${insOn ? `<div role="button" tabindex="0" data-go="ins" title="Open the matching register" class="card kpi k-ins ${insMissed?"alert":""}"><div class="l">Inspections missed ${YEAR}</div><div class="v">${insMissed}</div><div class="s">planned months passed</div></div>` : ""}
     ${audN ? `<div role="button" tabindex="0" data-go="aud" title="Open the matching register" class="card kpi k-ins ${aud.overdue?"alert":""}"><div class="l">Internal audits missed ${YEAR}</div><div class="v">${aud.overdue}</div><div class="s">${aud.done} of ${aud.planned} done this year</div></div>` : ""}
     ${tbtOn ? `<div role="button" tabindex="0" data-go="tbt" title="Open the toolbox talks" class="card kpi k-tbt ${tbt.missed || (tbtFirst && tbtNot.length) ? "alert" : ""}"><div class="l">Toolbox talks missed ${YEAR}</div><div class="v">${tbt.missed}</div><div class="s">${!tbtFirst ? "none recorded yet" : tbtNot.length ? `${MONTHS[+TODAY.slice(5,7)-1].slice(0,3)}: ${esc(tbtNot.map(([b]) => b || "talk").join(", "))} not scheduled` : `${MONTHS[+TODAY.slice(5,7)-1].slice(0,3)}: held or scheduled`}${tbt.unsigned.length ? ` · ${tbt.unsigned.length} sheet${tbt.unsigned.length === 1 ? "" : "s"} missing` : ""}</div></div>` : ""}
+    ${jsaOn ? `<div role="button" tabindex="0" data-go="jsa" title="Open the JSAs that need attention" class="card kpi k-jsa ${jsaNeed ? "alert" : ""}"><div class="l">JSAs needing attention</div><div class="v">${jsaNeed}</div><div class="s">${jsaSt.draft.length} awaiting approval · ${jsaSt.unsigned.length} signed cop${jsaSt.unsigned.length === 1 ? "y" : "ies"} missing · ${jsaSt.yr.length} in ${YEAR}</div></div>` : ""}
     ${legOn ? `<div role="button" tabindex="0" data-go="leg" title="Open the matching register" class="card kpi k-leg ${legDueN?"alert":""}"><div class="l">Legislation reviews due</div><div class="v">${legDueN}</div><div class="s">monthly review</div></div>` : ""}
   </div>
   <div class="grid two">
@@ -1995,21 +2309,23 @@ function viewObs(tabs){
 // New improvement pre-filled from an inspection, internal audit or observation; once saved, its IR no. is written back
 function raiseImprovement(key, item){
   const aud = key === "ins" && insIsAud(item);
-  const label = key === "obs" ? `observation ${item.Title}` : key === "tbt" ? `toolbox talk ${item.Title}` : `${aud ? "internal audit" : "inspection"} ${item.Title}`;
-  const pre = key === "tbt" ? { Source:"Toolbox talk", Category:"Safety", NatureOfImprovement: item.ActionsArising || item.IncidentsReported || "", OriginatedBy: item.ScheduledBy || item.Presenter || "" }
+  const label = key === "obs" ? `observation ${item.Title}` : key === "tbt" ? `toolbox talk ${item.Title}` : key === "jsa" ? `JSA ${item.Title}` : `${aud ? "internal audit" : "inspection"} ${item.Title}`;
+  const hiSteps = key === "jsa" ? jsaCheck(item).hiRes.map(n => { const x = jsaSteps(item)[n - 1]; return `Step ${n} (${x.rR || jsaRating(x.rP, x.rC)} after controls): ${x.step || ""} — ${x.hazards || ""}`; }) : [];
+  const pre = key === "jsa" ? { Source:"Job safety analysis", Category:"Safety", NatureOfImprovement: hiSteps.join("\n"), OriginatedBy: item.ApprovedBy || item.CompletedBy || "" }
+    : key === "tbt" ? { Source:"Toolbox talk", Category:"Safety", NatureOfImprovement: item.ActionsArising || item.IncidentsReported || "", OriginatedBy: item.ScheduledBy || item.Presenter || "" }
     : key === "obs"
     ? { Source:"Observation", NatureOfImprovement: item.Observation || "", ProposedAction: item.ActionRequired || "", ActionedBy: item.Responsible || "", Impact: item.ImpactRisk || "",
         ...(item.DueDate ? { TargetDate: item.DueDate } : {}) }
     : { Source: aud ? "Audit finding" : "Inspection", Category: aud ? "Quality" : "Safety", NatureOfImprovement: item.Findings || "", OriginatedBy: item.Inspector || "" };
-  pre.Branch = key === "obs" || key === "tbt" ? brOf(item) : (String(item.Branch || "").trim() || areaBranch(item.Area));
+  pre.Branch = key === "obs" || key === "tbt" || key === "jsa" ? brOf(item) : (String(item.Branch || "").trim() || areaBranch(item.Area));
   if (!branches().length) delete pre.Branch;
-  pre.Remarks = `Raised from ${label}${key === "ins" && item.Area ? " (" + item.Area + ")" : key === "tbt" && item.Topic ? " (" + item.Topic + ", " + fmtDate(item.MeetingDate) + ")" : ""}`;
+  pre.Remarks = `Raised from ${label}${key === "ins" && item.Area ? " (" + item.Area + ")" : key === "tbt" && item.Topic ? " (" + item.Topic + ", " + fmtDate(item.MeetingDate) + ")" : key === "jsa" ? ` (${[item.Client, item.Activity].filter(Boolean).join(" — ")}, ${fmtDate(item.JSADate)})` : ""}`;
   openForm("imp", undefined, pre, { key, id: item.id, label });
 }
 
 function bindView(){
   const q = $("#q");
-  if (q) q.oninput = () => { ({ assets: S.filt[S.filt.assets.sub], training: S.filt.trn, comp: S.filt[S.filt.comp.sub === "tbt" ? "tbt" : "leg"], imp: S.filt[S.filt.imps.sub] }[S.view] || S.filt[S.view]).q = q.value; const pos = q.selectionStart; render(); const n = $("#q"); n.focus(); n.setSelectionRange(pos,pos); };
+  if (q) q.oninput = () => { ({ risk: S.filt[S.filt.risks.sub === "jsa" ? "jsa" : "risk"], assets: S.filt[S.filt.assets.sub], training: S.filt.trn, comp: S.filt[S.filt.comp.sub === "tbt" ? "tbt" : "leg"], imp: S.filt[S.filt.imps.sub] }[S.view] || S.filt[S.view]).q = q.value; const pos = q.selectionStart; render(); const n = $("#q"); n.focus(); n.setSelectionRange(pos,pos); };
   document.querySelectorAll("[data-f]").forEach(s => s.onchange = () => { const [k,f] = s.dataset.f.split(":"); S.filt[k][f] = s.value; S.tile = null; render(); });
   document.querySelectorAll("[data-sort]").forEach(h => h.onclick = () => { const [k,c] = h.dataset.sort.split(":"); const cur = S.sort[k]; S.sort[k] = [c, cur[0]===c ? -cur[1] : 1]; render(); });
   document.querySelectorAll("[data-open]").forEach(r => r.onclick = () => { const [k,id] = r.dataset.open.split(":"); openForm(k, S[k].find(i => String(i.id) === id)); });
@@ -2022,6 +2338,9 @@ function bindView(){
   document.querySelectorAll("[data-tsub]").forEach(b => b.onclick = () => { resetFilt(); S.filt.training.sub = b.dataset.tsub; render(); });
   document.querySelectorAll("[data-csub]").forEach(b => b.onclick = () => { resetFilt(); S.filt.comp.sub = b.dataset.csub; render(); });
   document.querySelectorAll("[data-isub]").forEach(b => b.onclick = () => { resetFilt(); S.filt.imps.sub = b.dataset.isub; render(); });
+  document.querySelectorAll("[data-rsk]").forEach(b => b.onclick = () => { resetFilt(); S.filt.risks.sub = b.dataset.rsk; render(); });
+  document.querySelectorAll("[data-jsaf]").forEach(b => { const go = () => { S.tile = null; Object.assign(S.filt.jsa, { year:"", status: b.dataset.jsaf }); render(); };
+    b.onclick = go; b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
   document.querySelectorAll("[data-mx]").forEach(b => b.onclick = () => { const [n, c] = b.dataset.mx.split("|"); const r = trnFor(n, c);
     r ? openForm("trn", r) : openForm("trn", undefined, { StaffName:n, Course:c, Requirement:"Extended" }); });
   document.querySelectorAll("[data-newins]").forEach(b => b.onclick = () => { const [a, mi, t] = b.dataset.newins.split("|"); const y = S.filt[t === "aud" ? "aud" : "ins"].year, mm = pad(+mi + 1);
@@ -2050,11 +2369,12 @@ function resetFilt(){
   Object.assign(S.filt.tt, { q:"", state:"", all:false }); Object.assign(S.filt.trn, { q:"", dept:"", gaps:false });
   Object.assign(S.filt.ins, { year:YEAR, missed:false }); Object.assign(S.filt.aud, { year:YEAR, missed:false }); Object.assign(S.filt.leg, { q:"", topic:"", state:"" });
   Object.assign(S.filt.tbt, { year:YEAR, q:"" }); S.sort.tbt = ["MeetingDate",-1];
+  Object.assign(S.filt.jsa, { year:YEAR, q:"", status:"" }); S.sort.jsa = ["JSADate",-1];
 }
 const GO_LABEL = { inc:["Incidents in "+YEAR,"inc"], lti:["Lost time injuries in "+YEAR,"inc"], cost:["Incidents in "+YEAR+", highest cost first","inc"],
   impopen:["Open improvements","imp"], impover:["Overdue improvement actions","imp"], risk:["Open high & very high risks, highest score first","risk"],
   rev:["Risk reviews overdue or not recorded","rev"], tt:["Items overdue for test or failed last test","tt"], trn:["Staff with missing or expired mandatory training","trn"],
-  ins:["Areas with missed inspections in "+YEAR,"ins"], aud:["Internal audits missed in "+YEAR,"ins"], obs:["Open task & observation items","obs"], leg:["Legislation due for review","leg"], tbt:["Toolbox talks in "+YEAR,"tbt"] };
+  ins:["Areas with missed inspections in "+YEAR,"ins"], aud:["Internal audits missed in "+YEAR,"ins"], obs:["Open task & observation items","obs"], leg:["Legislation due for review","leg"], tbt:["Toolbox talks in "+YEAR,"tbt"], jsa:["JSAs awaiting approval or without a signed copy","jsa"] };
 const GO = {
   inc:      () => { S.view = "inc"; S.sort.inc = ["Title",-1]; },
   lti:      () => { S.view = "inc"; S.filt.inc.sev = "Lost Time Injury"; },
@@ -2070,12 +2390,14 @@ const GO = {
   aud:      () => { S.view = "comp"; S.filt.comp.sub = "aud"; S.filt.aud.missed = true; },
   leg:      () => { S.view = "comp"; S.filt.comp.sub = "leg"; S.filt.leg.state = "due"; },
   tbt:      () => { S.view = "comp"; S.filt.comp.sub = "tbt"; },
+  jsa:      () => { S.view = "risk"; S.filt.risks.sub = "jsa"; Object.assign(S.filt.jsa, { year:"", status:"attn" }); },
 };
 function goTile(k){ resetFilt(); const anchor = GO[k](); S.tile = k; render(); const el = anchor && $(anchor); el ? el.scrollIntoView({ behavior:"smooth", block:"start" }) : window.scrollTo({ top:0 }); }
 
 /* ---------------- form ---------------- */
 let editing = null;
 function fieldHtml([name, label, type, o = {}], v){
+  if (type === "hidden") return `<input type="hidden" name="${name}" value="${esc(v ?? "")}">`;
   const cls = `fld ${o.w===3?"w3":o.w===2?"w2":""}`, lab = `<span class="${o.req?"req":""}">${label}</span>`;
   const attrs = `name="${name}" ${o.req?"required":""} ${o.ro?"readonly tabindex=-1":""}`;
   if (type === "textarea") return `<label class="${cls}">${lab}<textarea ${attrs}>${esc(v)}</textarea></label>`;
@@ -2095,6 +2417,7 @@ function newTitle(key, f = {}){
   if (key === "ins") return f.InspType === AUD ? nextNumber(S.ins, `AUD-${YEAR}-`, 3) : nextNumber(S.ins, `INS-${YEAR}-`, 3);
   if (key === "obs") return nextNumber(S.obs, "TOM-", 3);
   if (key === "tbt") return nextNumber(S.tbt, `TBT-${YEAR}-`, 3);
+  if (key === "jsa") return nextNumber(S._full?.jsa || S.jsa, `JSA-${YEAR}-`, 3);
   if (key === "trn") return `${f.StaffName} — ${f.Course}`;
   if (key === "tt") return nextNumber(S.tt, `TT-${YEAR}-`, 3);
   return f.Title || "";
@@ -2110,6 +2433,7 @@ function newDefaults(key){
   if (key === "ins") return { Title: newTitle("ins"), InspType: "Inspection", InspectionDate: TODAY, Outcome: "Satisfactory" };
   if (key === "obs") return { Title: newTitle("obs"), DateRaised: TODAY, ObsStatus: "Open", Recurrence: "One-off", Source: "Site walk-through" };
   if (key === "tbt") return { Title: newTitle("tbt"), MeetingDate: TODAY, TalkStatus: "Held", AttendanceSheetSigned: "No", ScheduledBy: account?.name || "" };
+  if (key === "jsa") return { Title: newTitle("jsa"), JSADate: TODAY, JSAStatus: "Draft", CompletedBy: account?.name || "", SignedCopyOnFile: "No" };
   if (key === "leg") return { LegType: "Act", ReviewFrequency: "Monthly", ComplianceStatus: "Not assessed" };
   if (key === "tt") return { Title: newTitle("tt"), TestDate: TODAY, TestPeriod: "Yearly", NextTestDate: addMonths(TODAY, 12), Result: "Pass", Location: "Office" };
   const reg = S.filt.risk.reg || "OH&S";
@@ -2118,16 +2442,17 @@ function newDefaults(key){
 }
 function openForm(key, item, prefill = {}, raise = null){
   editing = { key, item, raise };
-  photoQueue = []; docQueue = [];
+  photoQueue = []; docQueue = []; docKind = key === "jsa" ? "jsa" : "tbt";
   const defs = FORMS[key];
   const v = item ? { ...item } : { ...newDefaults(key), ...prefill };
+  jsaRows = key === "jsa" ? jsaSteps(v).map(x => ({ ...x })) : [];
   if (!item && !v.Branch && defs.some(sc => sc[1].some(f => f[0] === "Branch"))) v.Branch = S.branch || (key === "risk" ? "" : myBranch());
   if (key === "area" && !v.InspType) v.InspType = "Inspection";
   if (key === "ins"){ if (!v.InspType) v.InspType = insIsAud(v) ? AUD : "Inspection"; if (!item) v.Title = newTitle("ins", v); }
   const audOf = ty => (key === "ins" || key === "area") && ty === AUD;
   let nm = audOf(v.InspType) ? (key === "ins" ? "Internal audit" : "Audit topic") : NAMES[key];
-  const setTitle = t => $("#dlgTitle").textContent = (item ? "" : "New ") + nm.toLowerCase().replace(/^./, c => c.toUpperCase()) + (t ? " " + t : "");
-  const KIND = { inc:"Safety Incident Register", imp:"Improvement Register", risk:"Risk Register", rev:"Risk Review Schedule", eq:"Plant & Equipment Register", tt:"Test & Tag Register", staff:"Staff", course:"Training & Competency · Courses", trn:"Training & Competency", area:"Workplace Inspection Program", ins:"Workplace Inspection", leg:"Legislative Compliance Register", obs:"Task & Observation Monitoring", tbt:"Toolbox Talks" };
+  const setTitle = t => $("#dlgTitle").textContent = (item ? "" : "New ") + (key === "jsa" ? "JSA" : nm.toLowerCase().replace(/^./, c => c.toUpperCase())) + (t ? " " + t : "");
+  const KIND = { inc:"Safety Incident Register", imp:"Improvement Register", risk:"Risk Register", rev:"Risk Review Schedule", eq:"Plant & Equipment Register", tt:"Test & Tag Register", staff:"Staff", course:"Training & Competency · Courses", trn:"Training & Competency", area:"Workplace Inspection Program", ins:"Workplace Inspection", leg:"Legislative Compliance Register", obs:"Task & Observation Monitoring", tbt:"Toolbox Talks", jsa:"Job Safety Analysis" };
   const kindOf = ty => audOf(ty) ? "Internal Audit Schedule" : KIND[key];
   $("#dlg").className = "f-" + key;
   $("#dlgKind").textContent = kindOf(v.InspType) + (key === "risk" && v.RegisterType ? " · " + v.RegisterType : "") + (raise ? " · from " + raise.label : "");
@@ -2135,6 +2460,17 @@ function openForm(key, item, prefill = {}, raise = null){
   const sections = defs.map(([leg, fs]) => `<fieldset><legend>${leg}</legend><div class="fg">${fs.map(f => fieldHtml(f, v[f[0]])).join("")}</div></fieldset>`);
   if (key === "inc" || key === "obs") sections.splice(1, 0, photosHtml());      // photos straight after the incident / observation details
   if (key === "tbt") sections.push(docsHtml());
+  if (key === "jsa"){
+    sections.splice(1, 0, jsaTicksHtml(v));
+    sections.splice(3, 0, `<fieldset><legend>Sequence of basic job steps</legend><div class="jsteps" id="jsaSteps"></div>
+      <div class="bar" style="margin:8px 0 0"><button type="button" class="btn" id="jsaAdd">+ Add step</button><span class="grow"></span><span class="count">Score each step before and after controls: probability A–E, consequence 1–5. The H / S / M / L rating fills in from the matrix.</span></div>${jsaMatrixHtml()}</fieldset>`);
+    sections.push(docsHtml("jsa"));
+    // a new JSA can start from an earlier one: same client first, then the most recent
+    const all = S._full?.jsa || S.jsa, cl = String(v.Client || "").toLowerCase();
+    const prev = !item ? [...all].filter(j => j.JSAStatus !== "Cancelled" && jsaSteps(j).length)
+      .sort((a, b) => ((cl && String(b.Client || "").toLowerCase().includes(cl)) - (cl && String(a.Client || "").toLowerCase().includes(cl))) || (b.JSADate || "").localeCompare(a.JSADate || "")).slice(0, 30) : [];
+    if (prev.length) sections.unshift(`<fieldset><legend>Start from an earlier JSA</legend><div class="fg"><label class="fld w3"><span>Same kind of work as before? Pick a JSA to copy its tick boxes and job steps</span><select id="jsaCopy"><option value=""></option>${prev.map(j => `<option value="${esc(j.id)}">${esc(j.Title)} · ${fmtDate(j.JSADate)} · ${esc(j.Client || "")} · ${esc(j.Activity || "")}</option>`).join("")}</select></label></div></fieldset>`);
+  }
   // a new talk can start from another branch's talk (same topic and handouts)
   const copyList = key === "tbt" && !item && branches().length > 1 ? tbtAll().filter(t => brOf(t) !== (v.Branch || headOffice()) && t.TalkStatus !== "Cancelled")
     .sort((a, b) => (b.MeetingDate || "").localeCompare(a.MeetingDate || "")).slice(0, 15) : [];
@@ -2147,7 +2483,9 @@ function openForm(key, item, prefill = {}, raise = null){
     + (key === "obs" ? `<button type="button" class="btn" id="obsToday">✓ Record a review today</button> ` : "")
     + (key === "tbt" && item && item.TalkStatus === "Scheduled" ? `<button type="button" class="btn" id="tbtHeld">✓ Mark as held</button> ` : "")
     + (key === "tbt" && item ? `<button type="button" class="btn" id="tbtPrint">🖨 Print talk record</button> ` : "")
-    + ((key === "obs" || key === "ins" || key === "tbt") && item ? `<button type="button" class="btn" id="raiseImp" title="Opens a new improvement filled in from this record (unsaved changes here are not kept)">↗ Raise improvement</button>` : "")
+    + (key === "jsa" && v.JSAStatus !== "Approved" ? `<button type="button" class="btn" id="jsaApprove" title="Checks every step has hazards, controls and a score after controls">✓ Approve</button> ` : "")
+    + (key === "jsa" && item ? `<button type="button" class="btn" id="jsaPrint">🖨 Print JSA for signing</button> ` : "")
+    + ((key === "obs" || key === "ins" || key === "tbt" || key === "jsa") && item ? `<button type="button" class="btn" id="raiseImp" title="Opens a new improvement filled in from this record (unsaved changes here are not kept)">↗ Raise improvement</button>` : "")
     + (key === "inc" && item ? `<button type="button" class="btn" id="incPrint">🖨 Print incident report</button>` : "")
     + (key === "staff" && item ? `<button type="button" class="btn" id="staffPrint">🖨 Print training record</button>` : "")
 ;
@@ -2205,6 +2543,8 @@ function openForm(key, item, prefill = {}, raise = null){
     if ($("#tbtCopy")) $("#tbtCopy").onchange = e => e.target.value && tbtCopyFrom(e.target.value);
     if (item){ $("#raiseImp").onclick = () => raiseImprovement("tbt", item); $("#tbtPrint").onclick = () => openReportFor("tbtrec", { tbt:item.id });
       if ($("#tbtHeld")) $("#tbtHeld").onclick = () => { $("[name=TalkStatus]").value = "Held"; if ($("[name=MeetingDate]").value > TODAY) $("[name=MeetingDate]").value = TODAY; toast("Marked as held — add the head count and documents, then Save"); }; }
+  } else if (key === "jsa"){
+    jsaBindForm(item);
   } else if (key === "ins" || key === "area"){
     // the Area list shows only areas (inspections) or only topics (internal audits)
     const fill = () => { if (key !== "ins") return;
@@ -2238,12 +2578,13 @@ function openReportFor(sub, sel){
 }
 function readForm(){
   const o = {};
-  $("#dlgBody").querySelectorAll("[name]").forEach(el => { o[el.name] = el.value.trim(); });
+  $("#dlgBody").querySelectorAll("[name]").forEach(el => { if (!el.name.startsWith("_")) o[el.name] = el.value.trim(); });   // "_" = form-only controls
   return o;
 }
 async function submitForm(e){
   e.preventDefault();
   const { key, item, raise } = editing;
+  if (key === "jsa") jsaSync();
   const missing = [...$("#dlgBody").querySelectorAll("[required]")].filter(el => !el.value.trim());
   if (missing.length){ missing[0].focus(); toast("Please fill in: " + missing.map(m => m.closest("label").innerText.replace(" *","").trim()).join(", ")); return; }
   let f = readForm();
@@ -2254,6 +2595,13 @@ async function submitForm(e){
   if (key === "obs" && f.ObsStatus === "Closed" && !f.DateClosed) f.DateClosed = TODAY;
   const sheetQueued = key === "tbt" && docQueue.some(q => q.type === "Attendance sheet");
   if (sheetQueued) f.AttendanceSheetSigned = "Yes";
+  const jsaSignedQueued = key === "jsa" && docQueue.some(q => q.type === "Signed JSA");
+  if (jsaSignedQueued) f.SignedCopyOnFile = "Yes";
+  if (key === "jsa" && f.JSAStatus === "Approved" && item?.JSAStatus !== "Approved"){
+    const c = jsaCheck(f);
+    if (c.gaps.length){ toast("Can't approve yet — " + c.gaps.slice(0, 4).join("; ") + (c.gaps.length > 4 ? ` (+${c.gaps.length - 4} more)` : "")); return; }
+    if (!f.ApprovedBy) f.ApprovedBy = account?.name || ""; if (!f.ApprovedDate) f.ApprovedDate = TODAY;
+  }
   if (key === "tbt" && f.TalkStatus === "Held" && f.MeetingDate > TODAY){ toast("A talk dated in the future can't be held yet — set the status to Scheduled or change the date."); return; }
   // types: numbers as numbers, blanks → null on update / omitted on create
   const out = {};
@@ -2278,8 +2626,13 @@ async function submitForm(e){
       try { const n = await uploadPhotos(saved.Title); if (n) msg += ` with ${n} photo${n===1?"":"s"}`; }
       catch(pe){ msg += ` — but the photos weren't uploaded: ${pe.message}`; }
     }
+    if (key === "jsa" && docQueue.length){
+      try { const r = await uploadDocs(saved.Title, "jsa"); if (r.n) msg += ` with ${r.n} document${r.n === 1 ? "" : "s"}`; }
+      catch(de){ msg += ` — but the documents weren't uploaded: ${isForbidden(de) ? "no permission" : de.message}`;
+        if (jsaSignedQueued && item?.SignedCopyOnFile !== "Yes"){ try { if (!DEMO) await saveItem("jsa", saved.id, { SignedCopyOnFile:"No" }); saved.SignedCopyOnFile = "No"; } catch {} } }
+    }
     if (key === "tbt" && docQueue.length){
-      try { const r = await uploadDocs(saved.Title); if (r.n) msg += ` with ${r.n} document${r.n === 1 ? "" : "s"}`; }
+      try { const r = await uploadDocs(saved.Title, "tbt"); if (r.n) msg += ` with ${r.n} document${r.n === 1 ? "" : "s"}`; }
       catch(de){ msg += ` — but the documents weren't uploaded: ${isForbidden(de) ? "no permission" : de.message}`;
         if (sheetQueued && (!item || item.AttendanceSheetSigned !== "Yes")){ try { if (!DEMO) await saveItem("tbt", saved.id, { AttendanceSheetSigned:"No" }); saved.AttendanceSheetSigned = "No"; } catch {} } }
     }
@@ -2308,10 +2661,18 @@ function exportCsv(key){
 
 /* ---------------- link from the Service Hub: log an incident against a job ---------------- */
 function openIncidentFromLink(){
-  let link = /^#new-incident\?/.test(location.hash) ? location.hash : "";
+  let link = /^#new-(incident|jsa)\?/.test(location.hash) ? location.hash : "";
   try { link = link || sessionStorage.getItem("mjeIncidentLink") || ""; sessionStorage.removeItem("mjeIncidentLink"); } catch {}
-  const m = /^#new-incident\?(.*)$/.exec(link); if (!m) return;
-  const p = new URLSearchParams(m[1]); history.replaceState(null, "", location.pathname + location.search);
+  const m = /^#new-(incident|jsa)\?(.*)$/.exec(link); if (!m) return;
+  const p = new URLSearchParams(m[2]); history.replaceState(null, "", location.pathname + location.search);
+  if (m[1] === "jsa"){   // "+ New JSA" on a Service Hub job
+    S.view = "risk"; S.filt.risks.sub = "jsa"; render();
+    if (S.missing.includes("jsa")) return toast(`The ${CONFIG.LISTS.jsa} list isn't set up yet — run setup kit v3.0 first`);
+    const pre = jsaPrefillFromLink(p); Object.keys(pre).forEach(k => { if (!pre[k]) delete pre[k]; });
+    openForm("jsa", undefined, pre);
+    if (pre.JobNo) toast(`New JSA for job ${pre.JobNo}`);
+    return;
+  }
   S.view = "inc"; render();
   const job = p.get("job") || "";
   openForm("inc", undefined, { IncidentDate: /^\d{4}-\d{2}-\d{2}$/.test(p.get("date") || "") ? p.get("date") : TODAY, Location: p.get("location") || "", JobNo: job, Branch: p.get("branch") || "",
@@ -2335,7 +2696,7 @@ function showSignIn(msg){
 }
 async function start(){
   // keep a "log an incident for job …" link safe across a Microsoft sign-in redirect
-  if (/^#new-incident\?/.test(location.hash)) { try { sessionStorage.setItem("mjeIncidentLink", location.hash); } catch {} }
+  if (/^#new-(incident|jsa)\?/.test(location.hash)) { try { sessionStorage.setItem("mjeIncidentLink", location.hash); } catch {} }
   mjeApplyBrand("Safety Hub");
   mjeRenderApps("safety");
   if (mjeAppState("safety") === "off") { $("#main").innerHTML = mjeUnavailable("safety"); return; }
@@ -2349,7 +2710,7 @@ async function start(){
     S.risk = (SEED.risk || []).map((r,k) => toNum({ id:"r"+k, ...r })); S.rev = (SEED.rev || []).map((r,k) => ({ id:"v"+k, ...r }));
     const toNum2 = r => { ["Cost","DisposalValue"].forEach(n => { if (r[n] !== undefined && r[n] !== "") r[n] = +r[n]; }); return r; };
     S.eq = (SEED.eq || []).map((r,k) => toNum2({ id:"e"+k, ...r })); S.tt = (SEED.tt || []).map((r,k) => ({ id:"t"+k, ...r }));
-    ["staff","course","trn","area","ins","leg","obs","tbt"].forEach(k => S[k] = (SEED[k] || []).map((r,i) => ({ id:k+i, ...r })));
+    ["staff","course","trn","area","ins","leg","obs","tbt","jsa"].forEach(k => S[k] = (SEED[k] || []).map((r,i) => ({ id:k+i, ...r })));
     S.course.forEach(c => { if (c.RefresherMonths) c.RefresherMonths = +c.RefresherMonths; });
     $("#who").innerHTML = `<span>Demo user</span>`; $("#nav").hidden = false; setupBranchPicker(); render(); openIncidentFromLink(); return;
   }
@@ -2362,7 +2723,7 @@ async function start(){
   try {
     await getSite();
     [S.inc, S.imp, S.risk, S.rev, S.eq, S.tt] = await Promise.all([loadList("inc"), loadList("imp"), loadListSafe("risk"), loadListSafe("rev"), loadListSafe("eq"), loadListSafe("tt")]);
-    [S.staff, S.course, S.trn, S.area, S.ins, S.leg, S.obs, S.tbt] = await Promise.all(["staff","course","trn","area","ins","leg","obs","tbt"].map(loadListSafe));
+    [S.staff, S.course, S.trn, S.area, S.ins, S.leg, S.obs, S.tbt, S.jsa] = await Promise.all(["staff","course","trn","area","ins","leg","obs","tbt","jsa"].map(loadListSafe));
     await loadBranchSetting();
     $("#nav").hidden = false; setupBranchPicker(); render(); openIncidentFromLink();
   } catch(e){
