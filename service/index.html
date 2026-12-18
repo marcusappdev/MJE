@@ -186,7 +186,7 @@ const CONFIG = {
     inv:"Invoices", iline:"InvoiceLines", pay:"InvoicePayments", sync:"MyobSync",
     rates:"LabourRates", settings:"ServiceSettings", numbers:"ServiceNumbers", supp:"Suppliers", prod:"Products", contacts:"Contacts", po:"PurchaseOrders", poline:"PurchaseOrderLines",
     // Safety Hub lists the Service Hub reads
-    staff:"Staff", trn:"Training", course:"Courses", tt:"TestTag", risk:"Risks", inc:"Incidents",
+    staff:"Staff", trn:"Training", course:"Courses", tt:"TestTag", risk:"Risks", inc:"Incidents", jsa:"JSAs",
   }),
   // Sign-in asks only for what the Safety Hub already has; Mail.Send.Shared is requested when a quote/invoice is first emailed.
   SCOPES: ["Sites.ReadWrite.All", "User.Read"],
@@ -199,8 +199,8 @@ const LIST_INFO = {
   chk:"Checklist templates", resp:"Checklist answers", files:"Job files library", inv:"Invoices", iline:"Invoice lines", pay:"Payments",
   sync:"MYOB sync queue", rates:"Labour rates", settings:"Service settings", numbers:"Number counters", supp:"Suppliers", prod:"Products (stock catalogue)", contacts:"Customer contacts", po:"Purchase orders", poline:"Purchase order lines",
   staff:"Staff (Safety Hub)", trn:"Training records (Safety Hub)", course:"Courses (Safety Hub)", tt:"Test & tag (Safety Hub)",
-  risk:"Risk registers (Safety Hub)", inc:"Incidents (Safety Hub)" };
-const SAFETY_KEYS = ["staff","trn","course","tt","risk","inc"];
+  risk:"Risk registers (Safety Hub)", inc:"Incidents (Safety Hub)", jsa:"Job safety analyses (Safety Hub)" };
+const SAFETY_KEYS = ["staff","trn","course","tt","risk","inc","jsa"];
 
 /* ---------------- screens & who sees them ---------------- */
 const OFFICE = ["Admin","Office"], TECH = ["Technician"];
@@ -209,7 +209,7 @@ const ROUTES = {
   dash:      { label:"Dashboard",         roles:OFFICE, lists:["jobs","assign","quotes","inv","comp","time","mat","rates"], load:["jobs","assign","quotes","inv","comp","time","mat","rates","settings"], step:"Dashboard — jobs by status, today's schedule, unscheduled jobs, quotes pending approval, completed-not-invoiced value, overdue jobs" },
   customers: { label:"Customers & Sites", roles:OFFICE, lists:["customers","sites","assets"], load:CUST_LOAD, step:"Customers & Sites — search, create and edit; each site shows its equipment and full job history" },
   quotes:    { label:"Quotes",            roles:OFFICE, lists:["quotes","qlines","rates","numbers"], load:["quotes","qlines","rates","settings","customers","sites","jobs","prod","contacts"], step:"Quotes — labour and parts lines, GST, print/PDF, email, follow-up list, Convert to Job" },
-  jobs:      { label:"Job Centre",        roles:OFFICE, lists:["jobs","assign","time","mat","notes","comp","resp","numbers"], load:["jobs","assign","time","mat","notes","comp","resp","chk","inv","customers","sites","assets","rates","settings","quotes","trn","tt","inc","supp","prod","contacts","po"], step:"Job Centre — filterable job grid and the job page (Details, Schedule, Time, Materials, Notes & Photos, Checklists, Safety, Purchases, Invoice)" },
+  jobs:      { label:"Job Centre",        roles:OFFICE, lists:["jobs","assign","time","mat","notes","comp","resp","numbers"], load:["jobs","assign","time","mat","notes","comp","resp","chk","inv","customers","sites","assets","rates","settings","quotes","trn","tt","inc","jsa","supp","prod","contacts","po"], step:"Job Centre — filterable job grid and the job page (Details, Schedule, Time, Materials, Notes & Photos, Checklists, Safety, Purchases, Invoice)" },
   purchases: { label:"Purchasing",        roles:OFFICE, lists:["po","poline","supp","numbers"], load:["po","supp","prod","jobs","settings","customers","sites"], step:"" },
   schedule:  { label:"Scheduler",         roles:OFFICE, lists:["jobs","assign","staff"], load:["jobs","assign","time","comp","customers","sites","settings","trn","tt"], step:"Scheduler — one row per technician, day and week views, drag and drop, clash warnings" },
   invoices:  { label:"Invoicing",         roles:OFFICE, lists:["inv","iline","pay","numbers"], load:["inv","jobs","time","mat","comp","assign","customers","sites","quotes","rates","settings","prod"], step:"" },
@@ -220,7 +220,7 @@ const ROUTES = {
   products:  { label:"Products",          roles:OFFICE, nav:false, lists:["prod"], load:["prod","supp","settings"], step:"" },
   site:      { label:"Site",              roles:OFFICE, nav:false, lists:["customers","sites","assets"], load:CUST_LOAD, step:"" },
   my:        { label:"My Jobs",           roles:TECH,   lists:["jobs","assign","time","mat","notes","comp","resp","chk"], soft:true,
-               load:["jobs","assign","time","mat","notes","comp","resp","chk","sites","customers","assets","settings","rates","trn","tt","prod"], step:"My Jobs — today and upcoming, site map link, timer with GPS, materials, notes, photos, checklists, signature, mark complete — works offline" },
+               load:["jobs","assign","time","mat","notes","comp","resp","chk","sites","customers","assets","settings","rates","trn","tt","prod","jsa"], step:"My Jobs — today and upcoming, site map link, timer with GPS, materials, notes, photos, checklists, signature, mark complete — works offline" },
 };
 
 /* ---------------- state ---------------- */
@@ -3571,7 +3571,7 @@ function viewJob(){
   const tab = JOB_TABS.some(([k]) => k === jobTabOf()) ? jobTabOf() : "details", st = jobState(j, jobFacts());
   const site = D.sites.find(x => x.SiteCode === j.SiteCode);
   const cnt = { schedule: D.assign.filter(a => a.Title === no && a.AssignStatus !== "Cancelled").length, time: D.time.filter(t => t.JobNo === no).length, materials: D.mat.filter(m => m.Title === no).length,
-    notes: D.notes.filter(n => n.Title === no).length, checklists: D.resp.filter(r => r.Title === no).length, safety: (D.inc || []).filter(i => i.JobNo === no).length, purchases: (D.po || []).filter(p => p.JobNo === no && p.POStatus !== "Cancelled").length, invoice: D.inv.filter(i => i.JobNo === no).length };
+    notes: D.notes.filter(n => n.Title === no).length, checklists: D.resp.filter(r => r.Title === no).length, safety: (D.inc || []).filter(i => i.JobNo === no).length + jobJsas(j).length, purchases: (D.po || []).filter(p => p.JobNo === no && p.POStatus !== "Cancelled").length, invoice: D.inv.filter(i => i.JobNo === no).length };
   const body = { details:jobDetails, schedule:jobSchedule, time:jobTime, materials:jobMaterials, notes:jobNotes, checklists:jobChecklists, safety:jobSafety, purchases:jobPurchases, invoice:jobInvoice }[tab](j, st);
   return `
   ${S.jobLoading.has(no) ? `<div class="banner hist">Reading this job's full history…</div>` : ""}
@@ -3782,13 +3782,23 @@ function openNote(j){
 }
 
 const requiredLists = j => String(j.RequiredChecklists || "").split(/[;,]/).map(x => x.trim()).filter(Boolean);
-const checklistDone = (j, name) => (D.resp || []).some(r => r.Title === j.Title && r.ChecklistName === name && r.IsComplete === "Yes");
+// JSAs in the Safety Hub that belong to this job: linked by job no., or by the quote the job came from. Superseded / cancelled ones don't count.
+const jsaKey = v => String(v || "").trim().toUpperCase();
+const jobJsas = j => (D.jsa || []).filter(x => !["Superseded","Cancelled"].includes(x.JSAStatus) && ((x.JobNo && jsaKey(x.JobNo) === jsaKey(j.Title)) || (j.QuoteNo && x.QuoteNo && jsaKey(x.QuoteNo) === jsaKey(j.QuoteNo))))
+  .sort((a, b) => (b.JSADate || "").localeCompare(a.JSADate || ""));
+const jsaListOn = () => DEMO || S.have.has(CONFIG.LISTS.jsa);
+const isJsaName = name => /\bjsa\b|job safety/i.test(name);
+// A required "JSA" checklist is also done when an approved JSA is linked to the job
+const checklistDone = (j, name) => (D.resp || []).some(r => r.Title === j.Title && r.ChecklistName === name && r.IsComplete === "Yes")
+  || (isJsaName(name) && jobJsas(j).some(x => x.JSAStatus === "Approved"));
+const jsaLink = (j, site) => `${MJE_ROOT}#new-jsa?` + new URLSearchParams(Object.fromEntries(Object.entries({ job:j.Title, quote:j.QuoteNo || "", client:j.CustomerName || "",
+  site:[site?.Title || j.SiteName, site?.Town].filter(Boolean).join(", "), activity:j.Description ? String(j.Description).split(/\r?\n/)[0].slice(0, 120) : "", branch:j.Branch || site?.Branch || "" }).filter(([, v]) => v))).toString();
 function jobChecklists(j){
   const req = requiredLists(j), rows = D.resp.filter(r => r.Title === j.Title).sort((a, b) => (b.ResponseDate || "").localeCompare(a.ResponseDate || ""));
   return `<div class="grid two">
     <div class="card"><h3>Required for this job</h3>${req.length ? `<ul class="list">${req.map(n => `<li><span class="x">${esc(n)}</span>${checklistDone(j, n) ? `<span class="pill p-ok">Done</span>` : `<span class="pill p-warn">Not done</span>`}</li>`).join("")}</ul>`
       : `<div class="empty">None required — set them in Edit details</div>`}
-      <p class="count" style="margin-top:8px">A job can't be signed off until its required checklists are complete.</p></div>
+      <p class="count" style="margin-top:8px">A job can't be signed off until its required checklists are complete. A required JSA also counts as done when an approved JSA in the Safety Hub is linked to this job or its quote (Safety tab).</p></div>
     <div class="card"><h3>How checklists are filled in</h3><p class="count">Technicians fill in checklists on their phone in My Jobs (tap a row below to see the answers). Until checklist templates are set up in Settings, built-in Pre-start and JSA lists are used for checklists with those names.</p></div>
   </div>
   <div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Checklist</th><th>Technician</th><th>Date</th><th>Outcome</th><th>Complete</th></tr></thead><tbody>
@@ -3804,7 +3814,7 @@ function showResponse(r){
 }
 
 function jobSafety(j){
-  const site = D.sites.find(x => x.SiteCode === j.SiteCode), incs = (D.inc || []).filter(i => i.JobNo === j.Title);
+  const site = D.sites.find(x => x.SiteCode === j.SiteCode), incs = (D.inc || []).filter(i => i.JobNo === j.Title), jsas = jobJsas(j);
   const techs = [...new Set(D.assign.filter(a => a.Title === j.Title && a.AssignStatus !== "Cancelled").map(a => a.Technician))].filter(Boolean);
   const mapped = courseMap()[j.JobType] || [];
   return `${site?.SiteHazards ? `<div class="banner err"><b>Site hazards — ${esc(site.Title)}</b><br>${lines(site.SiteHazards)}</div>` : ""}
@@ -3817,6 +3827,10 @@ function jobSafety(j){
       : `<div class="empty">No incidents logged against this job</div>`}
       ${mjeAppAllowed("safety") ? `<a class="btn" href="${esc(incidentLink(j, site))}" target="_blank" rel="noopener" style="margin-top:10px">⚠ Log an incident</a>` : ""}
       <p class="count" style="margin-top:8px">Opens the Safety Hub incident form with the date, site and job number filled in.</p></div>
+    <div class="card"><h3>Job safety analyses</h3>${jsas.length ? `<ul class="list">${jsas.map(x => `<li><span class="id mono">${esc(x.Title)}<br><span class="count">${fmtDate(x.JSADate)}</span></span><span class="x">${esc(x.Activity || "")}<br><span class="count">${[x.JobNo === j.Title ? "this job" : x.QuoteNo ? "quote " + x.QuoteNo : "", x.CompletedBy && "by " + x.CompletedBy, x.ApprovedBy && "approved by " + x.ApprovedBy, x.JSAStatus === "Approved" && x.SignedCopyOnFile !== "Yes" && "signed copy not uploaded"].filter(Boolean).map(esc).join(" · ")}</span></span><span class="pill ${x.JSAStatus === "Approved" ? "p-ok" : "p-warn"}">${esc(x.JSAStatus || "")}</span></li>`).join("")}</ul>`
+      : `<div class="empty">No JSA linked to this job${j.QuoteNo ? " or quote " + esc(j.QuoteNo) : ""}</div>`}
+      ${mjeAppAllowed("safety") && jsaListOn() ? `<a class="btn" href="${esc(jsaLink(j, site))}" target="_blank" rel="noopener" style="margin-top:10px">+ New JSA</a>` : ""}
+      <p class="count" style="margin-top:8px">${jsaListOn() ? `Opens a new JSA in the Safety Hub with the job, quote, client and site filled in. A JSA is linked by job no. or by quote no.` : `The ${esc(CONFIG.LISTS.jsa)} list isn't set up yet (setup kit v3.0).`}</p></div>
   </div>`;
 }
 
