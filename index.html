@@ -374,8 +374,10 @@ const JSA_C = { 1:"Fatality or permanent disability / major off-site release", 2
   4:"First aid treatment / on-site release contained at once", 5:"Incident report only / no environmental impact" };
 const JSA_MX = { 1:"HHSSM", 2:"HSSMM", 3:"SSSML", 4:"SMMLL", 5:"SMMLL" };
 const JSA_RATINGS = ["H","S","M","L"];                                   // highest first, as on the form
+const JSA_RNAME = { H:"High", S:"Significant", M:"Moderate", L:"Low" }; // Marcus, 18 Dec 2026: S = significant / substantial, M = medium / moderate
+const JSA_RLEGEND = "H High · S Significant · M Moderate · L Low";
 const jsaRating = (p, c) => JSA_MX[c] && "ABCDE".includes(p) && p ? JSA_MX[c]["ABCDE".indexOf(p)] : "";
-const jsaPill = r => r ? `<span class="jr jr-${esc(r)}">${esc(r)}</span>` : "";
+const jsaPill = r => r ? `<span class="jr jr-${esc(r)}" title="${esc(JSA_RNAME[r] || "written as " + r)}">${esc(r)}</span>` : "";
 const jsaList = v => String(v || "").split(/\s*;\s*/).map(x => x.trim()).filter(Boolean);
 function jsaSteps(r){ try { const a = JSON.parse(r?.Steps || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
 const JSA_FORM = [
@@ -1120,7 +1122,7 @@ function viewJsa(tabs){
     <div class="card kpi k-jsa"><div class="l">JSAs ${esc(y)}</div><div class="v">${st.yr.length}</div><div class="s">${st.approved.length} approved</div></div>
     <div class="card kpi k-jsa ${st.draft.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="Draft"><div class="l">Awaiting approval</div><div class="v">${st.draft.length}</div><div class="s">drafts, any year</div></div>
     <div class="card kpi k-jsa ${st.unsigned.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="attn"><div class="l">Signed copy not uploaded</div><div class="v">${st.unsigned.length}</div><div class="s">approved JSAs, any year</div></div>
-    <div class="card kpi k-jsa ${st.hi.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="hi"><div class="l">Still H or S after controls</div><div class="v">${st.hi.length}</div><div class="s">JSAs in ${esc(y)} with such a step${st.off.length ? ` · ${st.off.length} with scores ≠ matrix` : ""}</div></div>
+    <div class="card kpi k-jsa ${st.hi.length ? "alert" : ""}" role="button" tabindex="0" data-jsaf="hi"><div class="l" title="High or Significant after controls">Still H or S after controls</div><div class="v">${st.hi.length}</div><div class="s">JSAs in ${esc(y)} with such a step${st.off.length ? ` · ${st.off.length} with scores ≠ matrix` : ""}</div></div>
   </div>
   <div class="bar">
     <select class="f" data-f="jsa:year"><option value="">All years</option>${jsaYears().map(v => `<option ${v === f.year ? "selected" : ""}>${v}</option>`).join("")}</select>
@@ -1136,7 +1138,7 @@ function viewJsa(tabs){
     <td>${esc(j.CompletedBy || "")}</td><td>${esc(j.ApprovedBy || "")}${j.ApprovedDate ? `<div class="count">${fmtDate(j.ApprovedDate)}</div>` : ""}</td>
     <td>${jsaApproved(j) ? (j.SignedCopyOnFile === "Yes" ? `<span class="pill p-ok">On file</span>` : `<span class="pill p-bad">Missing</span>`) : ""}</td><td>${jsaStatPill(j.JSAStatus)}</td></tr>`; }).join("")}
   </tbody></table>${rows.length ? "" : `<div class="empty">No JSAs match</div>`}</div>
-  <p class="count">Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form: probability A (common) – E (practically impossible) × consequence 1 (fatality) – 5 (report only) → H, S, M or L. Print an approved JSA from its form for the workers to sign, then upload the signed copy to it.</p>`;
+  <p class="count">Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form: probability A (common) – E (practically impossible) × consequence 1 (fatality) – 5 (report only) → ${JSA_RLEGEND}. Print an approved JSA from its form for the workers to sign, then upload the signed copy to it.</p>`;
 }
 
 /* ---- the JSA form: tick boxes, environment & manual handling, and the job steps editor ---- */
@@ -1154,7 +1156,7 @@ function jsaTicksHtml(v){
 const jsaMatrixHtml = () => `<details style="margin-top:8px"><summary class="count" style="cursor:pointer">Show the matrix (probability × consequence)</summary>
   <div class="grid two" style="margin-top:6px"><table class="jmx"><thead><tr><th></th>${"ABCDE".split("").map(p => `<th title="${esc(JSA_P[p])}">${p}</th>`).join("")}</tr></thead>
   <tbody>${[1,2,3,4,5].map(c => `<tr><th title="${esc(JSA_C[c])}">${c}</th>${JSA_MX[c].split("").map(r => `<td>${jsaPill(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>
-  <div class="count">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}</div></div></details>`;
+  <div class="count">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br><br>${JSA_RATINGS.map(r => `${jsaPill(r)} ${JSA_RNAME[r]}`).join(" &ensp;")}</div></div></details>`;
 function jsaStepHtml(x, i){
   const sel = (k, base) => { const cur = String(x[k] ?? ""), list = !cur || base.map(String).includes(cur) ? base : [...base, cur];     // keep a value written on an older form
     return `<select data-sk="${k}"><option value=""></option>${list.map(o => `<option ${cur === String(o) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
@@ -2000,7 +2002,7 @@ function viewJsaRecord(tabs){
     ${c.steps.map((x, i) => `<tr><td>${i + 1}</td><td class="txt">${esc(x.step || "")}</td><td class="txt">${esc(x.hazards || "")}</td><td>${score(x, "i")}</td><td class="txt">${esc(x.controls || "")}</td><td>${score(x, "r")}</td><td class="txt">${esc(x.by || "")}</td></tr>`).join("")}</tbody></table>` : `<p class="rk">No job steps recorded.</p>`}</section>
   <section class="r2"><div><h2>Matrix</h2><table class="rtab jsat" style="width:auto"><thead><tr><th></th>${"ABCDE".split("").map(p => `<th style="text-align:center">${p}</th>`).join("")}</tr></thead>
       <tbody>${[1,2,3,4,5].map(n => `<tr><th>${n}</th>${JSA_MX[n].split("").map(r => `<td style="text-align:center">${jsaPill(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <div class="sm">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br><br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}</div></section>
+    <div class="sm">${Object.entries(JSA_P).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br><br>${Object.entries(JSA_C).map(([k, t]) => `<b>${k}</b> ${esc(t)}`).join("<br>")}<br><br>${JSA_RATINGS.map(r => `${jsaPill(r)} ${JSA_RNAME[r]}`).join(" &ensp;")}</div></section>
   <section class="sign"><h2>Sign off <small>everyone on the job reads the JSA and signs before work starts</small></h2><table class="rtab jsat"><thead><tr><th>Name</th><th style="width:34%">Signature</th><th style="width:18%">Date</th></tr></thead>
     <tbody>${signRows.map(n => `<tr><td style="height:26px">${esc(n)}</td><td></td><td></td></tr>`).join("")}</tbody></table>
     <table class="rtab jsat" style="margin-top:10px"><tbody><tr><th style="width:22%">Reviewed / approved by</th><td style="height:26px">${esc(j.ApprovedBy || "")}</td><td style="width:34%"></td><td style="width:18%">${j.ApprovedDate ? fmtDate(j.ApprovedDate) : ""}</td></tr>
@@ -2022,7 +2024,7 @@ function viewRegJsa(tabs){
       <td><b>${esc(j.Client || "")}</b>${j.Activity ? ` — ${esc(j.Activity)}` : ""}${j.Site ? `<div class="sm">${esc(j.Site)}</div>` : ""}</td><td class="mono">${esc(j.QuoteNo || "")}${j.JobNo ? `<div class="sm">${esc(j.JobNo)}</div>` : ""}</td>
       <td class="n">${c.steps.length}</td><td>${c.hiRes.length ? `<span class="late">${c.hiRes.join(", ")}</span>` : ""}${c.off.length ? `<div class="sm late">≠ matrix</div>` : ""}</td><td>${esc(j.CompletedBy || "")}</td><td>${esc(j.ApprovedBy || "")}${j.ApprovedDate ? `<div class="sm">${fmtDate(j.ApprovedDate)}</div>` : ""}</td>
       <td>${jsaApproved(j) ? (j.SignedCopyOnFile === "Yes" ? "on file" : `<span class="late">missing</span>`) : ""}</td><td>${esc(j.JSAStatus || "")}</td></tr>`; }).join("")}</tbody></table>` : `<p class="rk">No JSAs match.</p>`}</section>
-  <footer class="rf">Source: Job Safety Analysis register, with the filters on the JSAs screen. "H/S after" lists the steps still rated H or S once controls are in place. Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form (probability A–E × consequence 1–5).</footer></article>${landscapeTip}`;
+  <footer class="rf">Source: Job Safety Analysis register, with the filters on the JSAs screen. "H/S after" lists the steps still rated H or S once controls are in place. Scores use the matrix on ${esc(BRAND.SHORT)}'s JSA form (probability A–E × consequence 1–5): ${JSA_RLEGEND}.</footer></article>${landscapeTip}`;
 }
 
 /* ---------------- printable task & observation register ---------------- */
@@ -2463,7 +2465,7 @@ function openForm(key, item, prefill = {}, raise = null){
   if (key === "jsa"){
     sections.splice(1, 0, jsaTicksHtml(v));
     sections.splice(3, 0, `<fieldset><legend>Sequence of basic job steps</legend><div class="jsteps" id="jsaSteps"></div>
-      <div class="bar" style="margin:8px 0 0"><button type="button" class="btn" id="jsaAdd">+ Add step</button><span class="grow"></span><span class="count">Score each step before and after controls: probability A–E, consequence 1–5. The H / S / M / L rating fills in from the matrix.</span></div>${jsaMatrixHtml()}</fieldset>`);
+      <div class="bar" style="margin:8px 0 0"><button type="button" class="btn" id="jsaAdd">+ Add step</button><span class="grow"></span><span class="count">Score each step before and after controls: probability A–E, consequence 1–5. The rating fills in from the matrix: ${JSA_RLEGEND}.</span></div>${jsaMatrixHtml()}</fieldset>`);
     sections.push(docsHtml("jsa"));
     // a new JSA can start from an earlier one: same client first, then the most recent
     const all = S._full?.jsa || S.jsa, cl = String(v.Client || "").toLowerCase();
