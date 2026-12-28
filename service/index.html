@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Service Hub</title>
 <link rel="icon" type="image/png" href="../shared/mje-icon.png">
-<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
+<script src="../shared/lib/msal-browser-3.28.1/msal-browser.min.js"></script>
 <link rel="stylesheet" href="../shared/mje.css?v=20261020">
 <style>
 /* Service Hub only — everything shared with the Safety Hub is in ../shared/mje.css */
@@ -2086,7 +2086,7 @@ function printDoc(html, title){
 }
 let H2P;
 const loadPdfMaker = () => H2P ||= new Promise((res, rej) => { const sc = document.createElement("script");
-  sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"; sc.onload = res; sc.onerror = () => { H2P = null; rej(new Error("couldn't load the PDF maker — check the connection")); }; document.head.appendChild(sc); });
+  sc.src = "../shared/lib/html2pdf-0.10.1/html2pdf.bundle.min.js"; sc.onload = res; sc.onerror = () => { H2P = null; rej(new Error("couldn't load the PDF maker — check the connection")); }; document.head.appendChild(sc); });
 async function pdfBase64(html, name){
   await loadPdfMaker();
   const host = document.createElement("div"); host.style.cssText = "position:fixed;left:-10000px;top:0;width:760px;background:#fff"; host.innerHTML = html; document.body.appendChild(host);
@@ -3209,7 +3209,7 @@ function openReverse(i, p){
    Laid out like MJE's TSM invoice.                                                                                    */
 let JPDF;
 const loadJsPdf = () => JPDF ||= new Promise((res, rej) => { const sc = document.createElement("script");
-  sc.src = "https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"; sc.onload = () => res(window.jspdf.jsPDF); sc.onerror = () => { JPDF = null; sc.remove(); rej(new Error("couldn't load the PDF maker — check the connection")); }; document.head.appendChild(sc); });
+  sc.src = "../shared/lib/jspdf-4.2.1/jspdf.umd.min.js"; sc.onload = () => res(window.jspdf.jsPDF); sc.onerror = () => { JPDF = null; sc.remove(); rej(new Error("couldn't load the PDF maker — check the connection")); }; document.head.appendChild(sc); });
 // The PDF's built-in fonts cover Western characters only: swap the common others, and never print garbage
 const pdfText = v => String(v ?? "").replace(/\r/g, "").replace(/\t/g, "    ").replace(/[‐‑−]/g, "-").replace(/Ω|Ω/g, "ohm").replace(/[●▪·]/g, "•").replace(/[​-‍﻿]/g, "").replace(/[  ]/g, " ")
   .replace(/[^\n\x20-\x7e\xa0-\xff–—‘’“”•…€™]/g, "?");
