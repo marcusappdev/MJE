@@ -49,6 +49,7 @@ table.cal th:not(.who-cell){font-size:12px;min-width:46px}
 .mx-planned{background:var(--grey-bg);color:var(--muted);border-color:var(--line)}
 .mxl{margin:0;flex-wrap:wrap}
 table.legt tr.child td:first-child{padding-left:30px;font-size:13px}
+table.legt tr.rep td:first-child b{color:var(--muted);font-weight:500}
 table.legt a{font-size:12px;color:var(--info)}
 /* Task & observation register (Phase 5) - lime; internal audits share the inspection colour */
 :root{--c-obs:#4d7c0f}
@@ -257,7 +258,7 @@ const S = { branch:"", inc:[], imp:[], risk:[], rev:[], eq:[], tt:[], staff:[], 
             filt:{ inc:{ q:"", status:"", year:YEAR, sev:"" }, imp:{ q:"", status:"open", cat:"", pri:"", src:"" }, imps:{ sub:"imp" }, obs:{ q:"", status:"open", src:"" },
                    risk:{ q:"", reg:"", rating:"", status:"", cell:"", residual:false },
                    assets:{ sub:"eq" }, eq:{ q:"", cat:"", status:"" }, tt:{ q:"", state:"", all:false },
-                   training:{ sub:"matrix" }, trn:{ q:"", dept:"", gaps:false }, comp:{ sub:"ins" }, rpt:{ sub:"hse", month:"", inc:"", days:90, type:"", overdue:true, group:true, caShow:"open", caOwner:"", tbt:"", jsa:"", caBy:"due", trPeriod:"12m", rsDays:30, rsLoc:"", staff:"", eqDisposed:false, legTopic:"", from:"", fromScroll:0 }, ins:{ year:YEAR, missed:false }, aud:{ year:YEAR, missed:false }, leg:{ q:"", topic:"", state:"" }, rev:{ state:"" }, tbt:{ year:YEAR, q:"" }, risks:{ sub:"reg" }, jsa:{ year:YEAR, q:"", status:"" } } };
+                   training:{ sub:"matrix" }, trn:{ q:"", dept:"", gaps:false }, comp:{ sub:"ins" }, rpt:{ sub:"hse", month:"", inc:"", days:90, type:"", overdue:true, group:true, caShow:"open", caOwner:"", tbt:"", jsa:"", caBy:"due", trPeriod:"12m", rsDays:30, rsLoc:"", staff:"", eqDisposed:false, legTopic:"", legStatus:"current", from:"", fromScroll:0 }, ins:{ year:YEAR, missed:false }, aud:{ year:YEAR, missed:false }, leg:{ q:"", topic:"", state:"", status:"current" }, rev:{ state:"" }, tbt:{ year:YEAR, q:"" }, risks:{ sub:"reg" }, jsa:{ year:YEAR, q:"", status:"" } } };
 
 /* ---------------- field definitions ---------------- */
 const INC_AGENCY = ["Slip, Trip, Fall","Vehicle / Mobile Plant","Electrical","Manual Handling","Hand / Power Tools","Falling Object","Hazardous Substance","Heat / Fire","N/A","Other"];
@@ -705,9 +706,11 @@ const INS_FORM = [
   ["Inspection", [ ["Title","Inspection / audit no.","text",{ro:1}], ["InspType","Type","select",{opts:INS_TYPES}], ["Area","Area / audit topic","select",{opts:[],req:1,dyn:"area"}], ["InspectionDate","Date","date",{req:1}], ["Inspector","Inspector","text"],
     ["Outcome","Outcome","select",{opts:["Satisfactory","Actions required","Not satisfactory"]}], ["ActionsRaised","Actions raised (IR no.)","text"] ]],
   ["Findings", [ ["Findings","Findings","textarea",{w:3}], ["Notes","Notes","textarea",{w:3}] ]]];
+const LEG_STATUS = ["Current","Repealed"];   // blank on older records = Current
 const LEG_FORM = [
   ["Legislation", [ ["Title","Title","text",{req:1,w:2}], ["LegType","Type","select",{opts:["Act","Regulation","Subordinate legislation"],req:1}],
     ["ParentAct","Made under (Act)","text"], ["Topic","Topic","select",{opts:["OH&S","Environment","Transport","Workers' compensation","Employment","Other"]}], ["Link","Link (PacLII / QSEMS)","text",{w:2}] ]],
+  ["Current or repealed", [ ["LegStatus","Status","select",{opts:LEG_STATUS,req:1}], ["DateRepealed","Date repealed","date"], ["ReplacedBy","Replaced by / reason","text"] ]],
   ["Review", [ ["Responsible","Responsible","text"], ["ReviewFrequency","Review frequency","select",{opts:["Monthly","Quarterly","Annually"]}], ["LastReviewed","Last reviewed","date"],
     ["ComplianceStatus","Compliance status","select",{opts:["Compliant","Review required","Not assessed"]}],
     ["ChangesNoted","Changes noted","textarea",{w:3}], ["AffectedDocuments","Affected documents / work method statements","textarea",{w:3}] ]]];
@@ -849,7 +852,7 @@ const INS_TXT = {
   aud: { title:"Internal Audit Schedule", unit:"topics", one:"topic", thing:"audit", things:"audits", done:"Audited", col:"Audit topic", who:"Auditor", rec:"+ Record audit", newArea:"+ New audit topic", rpt:"regaud", log:"Audit log" } };
 function viewCompliance(){
   const sub = S.filt.comp.sub;
-  const tabs = `<div class="bar chips"><button class="chip ${sub==="ins"?"on":""}" data-csub="ins">Workplace inspections <span>${areasOf("ins").length} areas</span></button><button class="chip ${sub==="aud"?"on":""}" data-csub="aud">Internal audits <span>${areasOf("aud").length} topics</span></button><button class="chip ${sub==="leg"?"on":""}" data-csub="leg">Legislation <span>${S.leg.length}</span></button><button class="chip ${sub==="tbt"?"on":""}" data-csub="tbt">Toolbox talks <span>${S.tbt.filter(t => (t.MeetingDate || "").startsWith(YEAR) && tbtHeld(t)).length} in ${YEAR}</span></button></div>`;
+  const tabs = `<div class="bar chips"><button class="chip ${sub==="ins"?"on":""}" data-csub="ins">Workplace inspections <span>${areasOf("ins").length} areas</span></button><button class="chip ${sub==="aud"?"on":""}" data-csub="aud">Internal audits <span>${areasOf("aud").length} topics</span></button><button class="chip ${sub==="leg"?"on":""}" data-csub="leg">Legislation <span>${S.leg.filter(r => !legRep(r)).length}</span></button><button class="chip ${sub==="tbt"?"on":""}" data-csub="tbt">Toolbox talks <span>${S.tbt.filter(t => (t.MeetingDate || "").startsWith(YEAR) && tbtHeld(t)).length} in ${YEAR}</span></button></div>`;
   return sub === "leg" ? viewLegislation(tabs) : sub === "tbt" ? viewToolbox(tabs) : viewInspections(tabs, sub === "aud" ? "aud" : "ins");
 }
 const insYears = () => [...new Set(S.ins.map(i => (i.InspectionDate||"").slice(0,4)).filter(Boolean).concat(YEAR))].sort().reverse();
@@ -904,35 +907,43 @@ function viewInspections(tabs, t = "ins"){
 
 /* ---- legislation ---- */
 const legDue = r => { if (!r.LastReviewed) return ""; return addMonths(r.LastReviewed, { Monthly:1, Quarterly:3, Annually:12 }[r.ReviewFrequency] || 1); };
+const legRep = r => r.LegStatus === "Repealed";
+const LEG_SHOW = [["current","Current"],["repealed","Repealed"],["","Current & repealed"]];
+const legShown = (r, st) => !st || legRep(r) === (st === "repealed");
+const legNeeds = r => !legRep(r) && legState(r) !== "ok";   // repealed legislation is kept on file but never due for review
 const legState = r => !r.LastReviewed ? "none" : legDue(r) < TODAY ? "overdue" : "ok";
 function viewLegislation(tabs){
   if (S.missing.includes("leg")) return `<div class="bar"><h2>Compliance</h2></div>${tabs}<div class="banner err">The legislation list hasn't been set up on SharePoint yet. Run the setup kit, then refresh.</div>`;
   const f = S.filt.leg, q = f.q.toLowerCase();
-  const rows = S.leg.filter(r => (!f.topic || r.Topic === f.topic) && (!f.state || legState(r) !== "ok") && (!q || [r.Title,r.ParentAct,r.ChangesNoted,r.AffectedDocuments].join(" ").toLowerCase().includes(q)));
+  const cur = S.leg.filter(r => !legRep(r)), nRep = S.leg.length - cur.length;
+  const rows = S.leg.filter(r => legShown(r, f.status) && (!f.topic || r.Topic === f.topic) && (!f.state || legNeeds(r)) && (!q || [r.Title,r.ParentAct,r.ChangesNoted,r.AffectedDocuments,r.ReplacedBy].join(" ").toLowerCase().includes(q)));
   const acts = rows.filter(r => r.LegType === "Act");
   const orphans = rows.filter(r => r.LegType !== "Act" && !acts.some(a => a.Title === r.ParentAct));
   const typeOrder = { "Act":0, "Regulation":1, "Subordinate legislation":2 };
-  const line = (r, child) => `<tr data-open="leg:${r.id}" class="${child?"child":""}"><td>${child ? "↳ " : ""}<b>${esc(r.Title)}</b>${r.Link ? ` <a href="${esc(r.Link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">open ↗</a>` : ""}</td>
+  // a current instrument whose Act has been repealed is worth checking
+  const actGone = r => !legRep(r) && r.LegType !== "Act" && S.leg.some(a => a.LegType === "Act" && a.Title === r.ParentAct && legRep(a));
+  const line = (r, child) => `<tr data-open="leg:${r.id}" class="${child?"child":""}${legRep(r)?" rep":""}"><td>${child ? "↳ " : ""}<b>${esc(r.Title)}</b>${r.Link ? ` <a href="${esc(r.Link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">open ↗</a>` : ""}${actGone(r) ? ` <span class="pill p-warn" title="Made under ${esc(r.ParentAct)}, which is marked Repealed">Act repealed – check</span>` : ""}${legRep(r) && r.ReplacedBy ? `<div class="count">Replaced by / reason: ${esc(r.ReplacedBy)}</div>` : ""}</td>
     <td><span class="pill ${r.LegType==="Act"?"p-info":"p-grey"}">${esc(r.LegType)}</span></td><td>${esc(r.Topic)}</td><td>${esc(r.Responsible)}</td>
-    <td class="mono">${fmtDate(r.LastReviewed)}</td><td>${{ none:`<span class="pill p-bad">Not reviewed</span>`, overdue:`<span class="pill p-crit">Review due</span>`, ok:`<span class="pill p-ok">Up to date</span>` }[legState(r)]}</td>
+    <td class="mono">${fmtDate(r.LastReviewed)}</td><td>${legRep(r) ? `<span class="pill p-grey">Repealed${r.DateRepealed ? " " + fmtDate(r.DateRepealed) : ""}</span>` : { none:`<span class="pill p-bad">Not reviewed</span>`, overdue:`<span class="pill p-crit">Review due</span>`, ok:`<span class="pill p-ok">Up to date</span>` }[legState(r)]}</td>
     <td>${r.ComplianceStatus ? `<span class="pill ${r.ComplianceStatus==="Compliant"?"p-ok":r.ComplianceStatus==="Review required"?"p-warn":"p-grey"}">${esc(r.ComplianceStatus)}</span>` : ""}</td></tr>`;
   const body = acts.sort((a,b) => a.Title.localeCompare(b.Title)).map(a => line(a) + rows.filter(r => r.ParentAct === a.Title && r.LegType !== "Act")
     .sort((x,y) => typeOrder[x.LegType] - typeOrder[y.LegType] || x.Title.localeCompare(y.Title)).map(r => line(r, true)).join("")).join("") + orphans.map(r => line(r)).join("");
-  const due = S.leg.filter(r => legState(r) !== "ok").length;
+  const due = cur.filter(r => legNeeds(r)).length;
   return `
   <div class="bar"><h2>Legislative Compliance Register</h2><span class="grow"></span>
     <button class="btn" data-rpt="leglog">🖨 Print</button><button class="btn" data-act="csv:leg">Export CSV</button><button class="btn primary" data-act="new:leg">+ Add legislation</button></div>
   ${tabs}
   <div class="grid kpis">
-    <div class="card kpi k-leg"><div class="l">Instruments</div><div class="v">${S.leg.length}</div><div class="s">${S.leg.filter(r => r.LegType==="Act").length} Acts</div></div>
+    <div class="card kpi k-leg"><div class="l">Current instruments</div><div class="v">${cur.length}</div><div class="s">${cur.filter(r => r.LegType==="Act").length} Acts${nRep ? ` · ${nRep} repealed` : ""}</div></div>
     <div class="card kpi k-leg ${due?"alert":""}"><div class="l">Reviews due</div><div class="v">${due}</div><div class="s">register requires monthly review</div></div>
-    <div class="card kpi k-leg"><div class="l">Compliant</div><div class="v">${S.leg.filter(r => r.ComplianceStatus === "Compliant").length}</div><div class="s">${S.leg.filter(r => r.ComplianceStatus === "Not assessed").length} not assessed</div></div>
+    <div class="card kpi k-leg"><div class="l">Compliant</div><div class="v">${cur.filter(r => r.ComplianceStatus === "Compliant").length}</div><div class="s">${cur.filter(r => r.ComplianceStatus === "Not assessed").length} not assessed</div></div>
   </div>
   <div class="bar"><input type="search" id="q" placeholder="Search legislation, changes, documents…" value="${esc(f.q)}">
+    <select class="f" data-f="leg:status" title="Current or repealed legislation">${LEG_SHOW.map(([v, l]) => `<option value="${v}" ${v === f.status ? "selected" : ""}>${l}</option>`).join("")}</select>
     <select class="f" data-f="leg:state"><option value="">All review states</option><option value="due" ${f.state?"selected":""}>Review due / not reviewed</option></select>
     <select class="f" data-f="leg:topic">${opt(["OH&S","Environment","Transport","Workers' compensation","Employment","Other"], f.topic, "All topics")}</select><span class="count">${rows.length} of ${S.leg.length}</span></div>
-  <div class="tablewrap"><table class="legt"><thead><tr><th>Legislation</th><th>Type</th><th>Topic</th><th>Responsible</th><th>Last reviewed</th><th>Review</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>${rows.length ? "" : `<div class="empty">No legislation matches</div>`}</div>
-  <p class="count">Monthly review: check each instrument for amendments; record changes and the documents (e.g. Work Method Statements) whose owners must be told.</p>`;
+  <div class="tablewrap"><table class="legt"><thead><tr><th>Legislation</th><th>Type</th><th>Topic</th><th>Responsible</th><th>Last reviewed</th><th>Review</th><th>Compliance</th></tr></thead><tbody>${body}</tbody></table>${rows.length ? "" : `<div class="empty">${f.status === "repealed" && !nRep ? "Nothing has been marked Repealed yet. Open an Act and change its Status to move it here." : "No legislation matches"}</div>`}</div>
+  <p class="count">Monthly review: check each instrument for amendments; record changes and the documents (e.g. Work Method Statements) whose owners must be told. When an Act is repealed, open it and set Status to Repealed: it stays on file under Repealed and no longer comes up for review.</p>`;
 }
 
 
@@ -1357,7 +1368,7 @@ function hseReport(ym){
   const riskOn = !S.missing.includes("risk"), ttOn = !S.missing.includes("tt"), trnOn = !S.missing.includes("trn") && !S.missing.includes("staff"),
         insOn = !S.missing.includes("area"), legOn = !S.missing.includes("leg");
   const hi = S.risk.filter(r => openRisk(r) && ["High","Very High"].includes(r.Rating)).sort((a, b) => (b.RiskScore || 0) - (a.RiskScore || 0));
-  const revOver = S.rev.filter(r => ["overdue","none"].includes(revState(r))).length, legDue = S.leg.filter(r => legState(r) !== "ok").length;
+  const revOver = S.rev.filter(r => ["overdue","none"].includes(revState(r))).length, legDue = S.leg.filter(r => legNeeds(r)).length;
   const tile = (label, v, dl, sub) => `<div class="rt"><div class="l">${label}</div><div class="v">${v}</div><div class="s">${dl}${sub ? ` <span>${sub}</span>` : ""}</div></div>`;
   const vs = `vs ${pm}`;
   const sevRows = INC_SEV.map(s => [s, c.inc.filter(i => i.Severity === s).length, S.inc.filter(i => inYm(i.IncidentDate, ym.slice(0,4)) && (i.IncidentDate || "") <= c.d && i.Severity === s).length]).filter(r => r[1] || r[2]);
@@ -1528,7 +1539,7 @@ function aheadItems(end){
   if (on("rev")) S.rev.forEach(r => { const n = nextDue(r);
     if (!n) add("rev", "", r.Title, r.Responsible, `${r.RegisterType || ""} · no review recorded`, `rev:${r.id}`, true);
     else if (n <= end) add("rev", n, r.Title, r.Responsible, `${r.RegisterType || ""} · ${r.ReviewFrequency || ""}`, `rev:${r.id}`); });
-  if (on("leg")) S.leg.forEach(r => { const n = legDue(r);
+  if (on("leg")) S.leg.filter(r => !legRep(r)).forEach(r => { const n = legDue(r);
     if (!n) add("leg", "", r.Title, r.Responsible, "Never reviewed", `leg:${r.id}`, true);
     else if (n <= end) add("leg", n, r.Title, r.Responsible, `${r.ReviewFrequency || "Monthly"} review`, `leg:${r.id}`); });
   S.imp.filter(i => i.ImprovementStatus !== "Closed" && (i.Recurrence || "One-off") === "One-off" && i.TargetDate && i.TargetDate <= end)
@@ -1770,20 +1781,20 @@ function viewAssetReport(tabs){
 
 /* ---------------- legislation review log ---------------- */
 function viewLegLog(tabs){
-  const f = S.filt.rpt, rows = S.leg.filter(r => !f.legTopic || r.Topic === f.legTopic);
+  const f = S.filt.rpt, rows = S.leg.filter(r => legShown(r, f.legStatus) && (!f.legTopic || r.Topic === f.legTopic));
   const acts = rows.filter(r => r.LegType === "Act").sort((a, b) => String(a.Title).localeCompare(String(b.Title)));
   const order = [...acts.flatMap(a => [a, ...rows.filter(r => r.LegType !== "Act" && r.ParentAct === a.Title).sort((x, y) => String(x.Title).localeCompare(String(y.Title)))]),
                  ...rows.filter(r => r.LegType !== "Act" && !acts.some(a => a.Title === r.ParentAct))];
-  const state = r => ({ none:`<span class="late">Not reviewed</span>`, overdue:`<span class="late">Overdue — was due ${fmtDate(legDue(r))}</span>`, ok:`Next ${fmtDate(legDue(r))}` }[legState(r)]);
+  const state = r => legRep(r) ? `Repealed${r.DateRepealed ? " " + fmtDate(r.DateRepealed) : ""}` : ({ none:`<span class="late">Not reviewed</span>`, overdue:`<span class="late">Overdue — was due ${fmtDate(legDue(r))}</span>`, ok:`Next ${fmtDate(legDue(r))}` }[legState(r)]);
   const topics = [...new Set(S.leg.map(r => r.Topic).filter(Boolean))].sort();
-  return rptBar(`<label class="count">Topic</label>${rsel("legTopic", [["", "All topics"], ...topics.map(t => [t, t])], f.legTopic)}`, `${BRAND.SHORT} Legislation Review Log ${TODAY}`) + tabs + missingNote(["leg"]) + `
-  <article class="rpt" id="rpt">${rptHead("Legislation Review Log", `Legislative compliance at ${fmtDate(TODAY)}`, f.legTopic ? esc(f.legTopic) : "all topics")}
-  <section><div class="rts">${rtile("Instruments", rows.length, `${acts.length} Acts`)}${rtile("Reviews up to date", rows.filter(r => legState(r) === "ok").length, `of ${rows.length}`)}
-    ${rtile("Overdue / not reviewed", rows.filter(r => legState(r) !== "ok").length, "", rows.some(r => legState(r) !== "ok") ? "bad" : "")}${rtile("Compliant", rows.filter(r => r.ComplianceStatus === "Compliant").length, `${rows.filter(r => r.ComplianceStatus === "Review required").length} review required`)}</div></section>
+  return rptBar(`${rsel("legStatus", LEG_SHOW, f.legStatus)}<label class="count">Topic</label>${rsel("legTopic", [["", "All topics"], ...topics.map(t => [t, t])], f.legTopic)}`, `${BRAND.SHORT} Legislation Review Log ${TODAY}`) + tabs + missingNote(["leg"]) + `
+  <article class="rpt" id="rpt">${rptHead("Legislation Review Log", `Legislative compliance at ${fmtDate(TODAY)}`, `${{ current:"current legislation", repealed:"repealed legislation" }[f.legStatus] || "current and repealed legislation"} · ${f.legTopic ? esc(f.legTopic) : "all topics"}`)}
+  <section><div class="rts">${rtile("Instruments", rows.length, `${acts.length} Acts`)}${rtile("Reviews up to date", rows.filter(r => !legRep(r) && legState(r) === "ok").length, `of ${rows.filter(r => !legRep(r)).length}`)}
+    ${rtile("Overdue / not reviewed", rows.filter(r => legNeeds(r)).length, "", rows.some(r => legNeeds(r)) ? "bad" : "")}${rtile("Compliant", rows.filter(r => r.ComplianceStatus === "Compliant").length, `${rows.filter(r => r.ComplianceStatus === "Review required").length} review required`)}</div></section>
   <section>${order.length ? `<table class="rtab leglog"><thead><tr><th>Legislation</th><th style="width:96px">Reviewed by</th><th style="width:76px">Last review</th><th style="width:120px">Next review</th><th style="width:86px">Compliance</th><th>Changes noted / documents affected</th></tr></thead><tbody>
     ${order.map(r => `<tr data-open="leg:${esc(r.id)}" class="${r.LegType === "Act" ? "act" : ""}"><td>${r.LegType === "Act" ? "" : "↳ "}${esc(r.Title)}<div class="sm">${esc(r.LegType)}${r.Topic ? " · " + esc(r.Topic) : ""} · ${esc(r.ReviewFrequency || "Monthly")}</div></td>
       <td>${esc(r.Responsible)}</td><td class="mono">${fmtDate(r.LastReviewed)}</td><td class="sm">${state(r)}</td><td>${esc(r.ComplianceStatus)}</td>
-      <td class="sm">${esc(r.ChangesNoted)}${r.AffectedDocuments ? `${r.ChangesNoted ? "<br>" : ""}<b>Documents:</b> ${esc(r.AffectedDocuments)}` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="rk">No legislation recorded.</p>`}</section>
+      <td class="sm">${legRep(r) && r.ReplacedBy ? `<b>Replaced by / reason:</b> ${esc(r.ReplacedBy)}${r.ChangesNoted || r.AffectedDocuments ? "<br>" : ""}` : ""}${esc(r.ChangesNoted)}${r.AffectedDocuments ? `${r.ChangesNoted ? "<br>" : ""}<b>Documents:</b> ${esc(r.AffectedDocuments)}` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="rk">No legislation recorded.</p>`}</section>
   <footer class="rf">Source: Legislative Compliance register. The register keeps the latest review of each instrument (who, when, changes noted); earlier reviews aren't stored, so print or save this log after each monthly review to keep a dated trail for auditors.</footer></article>`;
 }
 
@@ -2064,7 +2075,7 @@ function bindReports(){
   const ov = $("#rptOverdue"); if (ov) ov.onchange = () => { f.overdue = ov.checked; render(); };
   const tg = $("#rptGroup"); if (tg) tg.onchange = () => { f.group = tg.checked; render(); };
   document.querySelectorAll("[data-ttloc]").forEach(r => r.onclick = () => { resetFilt(); S.view = "assets"; S.filt.assets.sub = "tt"; S.filt.tt.q = r.dataset.ttloc === "No location recorded" ? "" : r.dataset.ttloc; render(); window.scrollTo({ top:0 }); });
-  [["caShow","caShow"],["caOwner","caOwner"],["caBy","caBy"],["trPeriod","trPeriod"],["rsDays","rsDays",1],["rsLoc","rsLoc"],["trStaff","staff"],["legTopic","legTopic"]]
+  [["caShow","caShow"],["caOwner","caOwner"],["caBy","caBy"],["trPeriod","trPeriod"],["rsDays","rsDays",1],["rsLoc","rsLoc"],["trStaff","staff"],["legTopic","legTopic"],["legStatus","legStatus"]]
     .forEach(([id, key, isNum]) => { const el = document.getElementById(id); if (el) el.onchange = () => { f[key] = isNum ? +el.value : el.value; render(); }; });
   const rr = $("#regRiskReg"); if (rr) rr.onchange = () => { S.filt.risk.reg = rr.value; S.filt.risk.cell = ""; render(); };
   const im = $("#regInsMissed"); if (im) im.onchange = () => { S.filt[im.dataset.t || "ins"].missed = im.checked; render(); };
@@ -2152,7 +2163,7 @@ function viewDash(){
   const audN = insOn ? areasOf("aud").length : 0, aud = insStats("aud", YEAR);
   const obsOn = !S.missing.includes("obs"), obsOpenN = S.obs.filter(obsOpen).length, obsOver = S.obs.filter(obsOverdue).length,
         obsRev = S.obs.filter(o => ["overdue","none"].includes(obsRevState(o))).length;
-  const legOn = !S.missing.includes("leg"), legDueN = S.leg.filter(r => legState(r) !== "ok").length;
+  const legOn = !S.missing.includes("leg"), legDueN = S.leg.filter(r => legNeeds(r)).length;
   const jsaOn = !S.missing.includes("jsa"), jsaSt = jsaOn ? jsaStats(YEAR) : null, jsaNeed = jsaOn ? jsaSt.draft.length + jsaSt.unsigned.length : 0;
   const tbtOn = !S.missing.includes("tbt"), tbt = tbtStats(YEAR), tbtNot = tbt.thisM.filter(([, m]) => !["held","sched"].includes(m.state)), tbtFirst = tbtFirstYm();
 
@@ -2359,7 +2370,7 @@ function bindView(){
   document.querySelectorAll("[data-missed]").forEach(b => b.onclick = () => { S.tile = null; const t = b.dataset.missed === "aud" ? "aud" : "ins"; S.filt[t].missed = !S.filt[t].missed; render(); });
   document.querySelectorAll("[data-clearall]").forEach(b => b.onclick = () => { resetFilt(); render(); window.scrollTo({ top:0 }); });
   document.querySelectorAll("[data-rpt]").forEach(b => b.onclick = () => openReportFor(b.dataset.rpt,
-    { leglog:{ legTopic: S.filt.leg.topic }, assets:{ eqDisposed: S.filt.eq.status !== "In service" && S.filt.eq.status !== "Out of service" } }[b.dataset.rpt] || {}));
+    { leglog:{ legTopic: S.filt.leg.topic, legStatus: S.filt.leg.status }, assets:{ eqDisposed: S.filt.eq.status !== "In service" && S.filt.eq.status !== "Out of service" } }[b.dataset.rpt] || {}));
   document.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { S.view = b.dataset.goto; render(); });
 }
 
@@ -2370,7 +2381,7 @@ function resetFilt(){
   Object.assign(S.filt.inc, { q:"", status:"", year:YEAR, sev:"" }); Object.assign(S.filt.imp, { q:"", status:"open", cat:"", pri:"", src:"" }); Object.assign(S.filt.obs, { q:"", status:"open", src:"" });
   Object.assign(S.filt.risk, { q:"", reg:"", rating:"", status:"", cell:"", residual:false }); S.filt.rev.state = "";
   Object.assign(S.filt.tt, { q:"", state:"", all:false }); Object.assign(S.filt.trn, { q:"", dept:"", gaps:false });
-  Object.assign(S.filt.ins, { year:YEAR, missed:false }); Object.assign(S.filt.aud, { year:YEAR, missed:false }); Object.assign(S.filt.leg, { q:"", topic:"", state:"" });
+  Object.assign(S.filt.ins, { year:YEAR, missed:false }); Object.assign(S.filt.aud, { year:YEAR, missed:false }); Object.assign(S.filt.leg, { q:"", topic:"", state:"", status:"current" });
   Object.assign(S.filt.tbt, { year:YEAR, q:"" }); S.sort.tbt = ["MeetingDate",-1];
   Object.assign(S.filt.jsa, { year:YEAR, q:"", status:"" }); S.sort.jsa = ["JSADate",-1];
 }
@@ -2437,7 +2448,7 @@ function newDefaults(key){
   if (key === "obs") return { Title: newTitle("obs"), DateRaised: TODAY, ObsStatus: "Open", Recurrence: "One-off", Source: "Site walk-through" };
   if (key === "tbt") return { Title: newTitle("tbt"), MeetingDate: TODAY, TalkStatus: "Held", AttendanceSheetSigned: "No", ScheduledBy: account?.name || "" };
   if (key === "jsa") return { Title: newTitle("jsa"), JSADate: TODAY, JSAStatus: "Draft", CompletedBy: account?.name || "", SignedCopyOnFile: "No" };
-  if (key === "leg") return { LegType: "Act", ReviewFrequency: "Monthly", ComplianceStatus: "Not assessed" };
+  if (key === "leg") return { LegType: "Act", LegStatus: "Current", ReviewFrequency: "Monthly", ComplianceStatus: "Not assessed" };
   if (key === "tt") return { Title: newTitle("tt"), TestDate: TODAY, TestPeriod: "Yearly", NextTestDate: addMonths(TODAY, 12), Result: "Pass", Location: "Office" };
   const reg = S.filt.risk.reg || "OH&S";
   if (key === "risk") return { Title: newTitle("risk", { RegisterType: reg }), RegisterType: reg, RiskType: "Risk", RiskStatus: "Active" };
@@ -2451,6 +2462,7 @@ function openForm(key, item, prefill = {}, raise = null){
   jsaRows = key === "jsa" ? jsaSteps(v).map(x => ({ ...x })) : [];
   if (!item && !v.Branch && defs.some(sc => sc[1].some(f => f[0] === "Branch"))) v.Branch = S.branch || (key === "risk" ? "" : myBranch());
   if (key === "area" && !v.InspType) v.InspType = "Inspection";
+  if (key === "leg" && !v.LegStatus) v.LegStatus = "Current";
   if (key === "ins"){ if (!v.InspType) v.InspType = insIsAud(v) ? AUD : "Inspection"; if (!item) v.Title = newTitle("ins", v); }
   const audOf = ty => (key === "ins" || key === "area") && ty === AUD;
   let nm = audOf(v.InspType) ? (key === "ins" ? "Internal audit" : "Audit topic") : NAMES[key];
@@ -2645,6 +2657,12 @@ async function submitForm(e){
       if (src){ const cur = String(src[fld] || "").trim(), val = cur ? `${cur}, ${saved.Title}` : saved.Title;
         try { if (!DEMO) await saveItem(raise.key, src.id, { [fld]: val }); src[fld] = val; msg += ` and linked it to ${src.Title}`; }
         catch(le){ msg += ` — but couldn't record it on ${src.Title}: ${isForbidden(le) ? "no permission" : le.message}`; } }
+    }
+    if (key === "leg" && f.LegStatus === "Repealed"){
+      // the Status column comes with setup kit v3.1; without it SharePoint drops the value
+      if (saved.LegStatus !== "Repealed") msg = `${saved.Title} was saved, but NOT marked Repealed: the Status column isn't on SharePoint yet. Run the setup kit, then try again.`;
+      else { const n = S.leg.filter(r => r.LegType !== "Act" && r.ParentAct === saved.Title && !legRep(r)).length;
+        if (saved.LegType === "Act" && n) msg += ` as Repealed — ${n} instrument${n === 1 ? "" : "s"} made under it still Current, please check`; }
     }
     $("#dlg").close(); render(); toast(msg);
   } catch(err){ console.error(err); toast(isForbidden(err) ? NO_PERMISSION : "Save failed: " + err.message); }
